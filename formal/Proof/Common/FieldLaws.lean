@@ -12,7 +12,7 @@ import Mathlib.Tactic.ReduceModChar
 import Mathlib.Tactic.Ring
 
 /-!
-# The statement's fields are fields (EIP-8479)
+# The statement's fields are fields
 
 `K = GF(2^64)` and `F = GF(2^128) = K[Y] / (Y^2 + t*Y + 1)` with the specification's own
 operations are Mathlib fields (`instFieldK`, `instFieldF`) of characteristic two, with `F` a

@@ -26,7 +26,7 @@ info: leanDA.erasureCode : (∀ (p : LeanDa.Payload) (a : Fin (2 ^ LeanDa.logK))
 #check @leanDA.erasureCode
 
 /--
-info: leanDA.positionBinding : leanDA.Model.PositionBinding fun Q => ↑Q ^ 2 * 2⁻¹ ^ 255
+info: leanDA.positionBinding : leanDA.Model.PositionBinding fun Q => (↑Q + 46) ^ 2 * 2⁻¹ ^ 255
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanDA.positionBinding
@@ -621,7 +621,7 @@ info: def leanDA.Model.Complete : Prop :=
 info: def leanDA.Model.PositionBinding : (ℕ → ENNReal) → Prop :=
 fun bound =>
   ∀ (adversary : leanDA.Model.PositionBindingAdversary) (Q : ℕ),
-    leanDA.Model.QueryCostAtMost (leanDA.Model.positionBindingGame adversary) leanDA.Model.permutationCallCost Q →
+    leanDA.Model.QueryCostAtMost adversary leanDA.Model.permutationCallCost Q →
       Pr{let b ← leanDA.Model.runWithRandomPermutation (leanDA.Model.positionBindingGame adversary)}[b = true] ≤ bound Q
 -/
 #guard_msgs (whitespace := lax) in
@@ -643,9 +643,8 @@ fun bound =>
 
 /-! ## The quantum model
 
-The quantum random permutation model (`Model/Quantum/RandomPermutationModel.lean`,
-`Model/Quantum/Adversary.lean`) and quantum erasure code commitment games
-(`Model/Quantum/ErasureCodeCommitment.lean`). -/
+The quantum random permutation model (`Model/Quantum/RandomPermutationModel.lean`)
+and quantum erasure code commitment games (`Model/Quantum/ErasureCodeCommitment.lean`). -/
 
 /--
 info: @[reducible] def leanDA.Model.Quantum.Slot : Type :=

@@ -6,13 +6,12 @@ import Proof.LeanDa.RpmSecurity
 @[expose] public section
 
 /-!
-# leanDA: committed membership soundness (EIP-8479)
+# leanDA: committed membership soundness
 
-In the random permutation model, for any batch size `r` and any adversary making at most `Q` calls
-of `π` and `π⁻¹` on every path (the relation check itself is not charged), producing declared blob
-roots and a batch containing a non-codeword blob satisfying EIP-8479's batch relation succeeds with
-probability at most
-`(Q + 1) · 2^-230 + (r + 4) · (Q + relationCalls r)² · 2^-256`.
+In the random permutation model, for any batch size `r` and adversary making at most `Q` calls
+of `π` and `π⁻¹` on every path, producing declared blob roots and blobs satisfying `relationWith`
+while either containing a non-codeword blob or disagreeing with the declared roots succeeds with
+probability at most `(Q + 1) · 2^-230 + (r + 4) · (Q + relationCalls r)² · 2^-256`.
 -/
 
 namespace leanDA

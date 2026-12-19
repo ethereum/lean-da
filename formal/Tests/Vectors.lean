@@ -1,7 +1,7 @@
 import Scheme.Spec
 
 /-!
-# Known-answer tests for EIP-8479 LeanDA (`verifyCellKeccak`, `batchCommitmentKeccak`,
+# Known-answer tests for LeanDA (`verifyCellKeccak`, `batchCommitmentKeccak`,
 `challengesKeccak`, `publicInputHashKeccak`, `blobCommitmentToVersionedHash`, `dualCodewordAt`)
 
 Vectors cross-checked against the independent Python reference (`scripts/leanda.py`).
@@ -174,7 +174,7 @@ private def katCellArray : Array Symbol := #[
 
 private def katCell : Cell := fun i ↦ katCellArray[i.val]!
 
-/-- 7-sibling EIP-8479 Merkle path for cell `col = 77` of blob 0. -/
+/-- 7-sibling Merkle path for cell `col = 77` of blob 0. -/
 private def katOpening : CellOpening := ⟨[
   #v[0x0804f99c5795d32a, 0x8c9f63d0e56448f8, 0xdfcb5ef189c5bfdb, 0x5324d843f75a7514],
   #v[0x838d1ec5bc93b835, 0x90835ef6f6dc8b62, 0x9d2e4743f2922593, 0x28fc34cae9ff3d94],

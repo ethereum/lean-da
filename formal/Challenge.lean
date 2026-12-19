@@ -10,7 +10,7 @@ public import Mathlib.Data.Finset.Card
 @[expose] public section
 
 /-!
-# Comparator challenge: headline theorems of EIP-8479 leanDA
+# Comparator challenge: headline theorems of leanDA
 
 This file imports only `Model/`, `Scheme/Spec.lean`, and `Mathlib.Data.Finset.Card` (no `Proof/`
 modules) and states all 8 headline theorems with `sorry` proofs. Run `lake comparator` from
@@ -44,7 +44,7 @@ theorem erasureCode :
 /-! ## Classical security (RPM) -/
 
 theorem positionBinding :
-    PositionBinding fun Q ↦ (Q : ℝ≥0∞) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 255 :=
+    PositionBinding fun Q ↦ ((Q : ℝ≥0∞) + 46) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 255 :=
   sorry
 
 theorem membershipSoundness :

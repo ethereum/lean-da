@@ -7,7 +7,7 @@ public import Proof.Quantum.Sponge.Keccak
 
 @[expose] public section
 
-/-! # Classical sponge reads after quantum queries (adapted from lean-sphincs) -/
+/-! # Classical sponge reads after quantum queries -/
 
 open Matrix MeasureTheory OracleSpec OracleComp
 open scoped Kronecker ENNReal

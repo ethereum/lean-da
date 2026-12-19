@@ -1,6 +1,6 @@
 module
 
-public import Model.Quantum.Adversary
+public import Model.Quantum.RandomPermutationModel
 public import Proof.Quantum.Parallel.Slot
 
 /-! Run the slots in succession on a fixed register, leaving the caller's frame untouched. -/

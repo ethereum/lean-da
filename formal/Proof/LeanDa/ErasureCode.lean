@@ -3,7 +3,7 @@ module
 public import Proof.LeanDa.ReedSolomon
 
 /-!
-# Systematicity and 50% MDS / 64-cell unique recovery (EIP-8479)
+# Systematicity and 50% MDS / 64-cell unique recovery
 
 Proves:
 - `encodeRow_systematic`: the first `2^13` symbols (first 64 cells) of `encodeRow p` equal `p`;

@@ -3,9 +3,9 @@ module
 public import Scheme.Field
 
 /-!
-# LeanDA (EIP-8479: Post-Quantum PeerDAS)
+# LeanDA Specification
 
-Normative specification of LeanDA matching EIP-8479:
+Normative specification of the LeanDA post-quantum PeerDAS commitment scheme:
 
 * **Fields & symbols.** Base field `K = GF(2)[t] / (t^64 + t^4 + t^3 + t + 1)` and symbol/challenge
   field `F = K[Y] / (Y^2 + t*Y + 1) = GF(2^128)`. Each 16-byte symbol is an element of `F` (`lo` in
@@ -44,7 +44,7 @@ open LeanVM.Protocol.KeccakHash (keccak256With keccak256 digestBytes wordBytes)
 /-- The point of index `b` of the additive domain: `Σ_c b_c t^c` in `K`. -/
 def point (b : Nat) : K := K.ofBits b
 
-/-! ## Constants & domain-separation prefixes (EIP-8479) -/
+/-! ## Constants & domain-separation prefixes -/
 
 /-- Payload symbols per blob, as a logarithm (`2^13 = 8,192` symbols = 128 KiB). -/
 abbrev logK : Nat := 13
@@ -61,7 +61,7 @@ abbrev cellsPerRow : Nat := 128
 /-- Depth of each 128-leaf blob Merkle tree (`7`). -/
 abbrev merkleDepth : Nat := 7
 
-/-- EIP-8479 version byte for post-quantum blob versioned hashes (`0x02`). -/
+/-- Version byte for post-quantum blob versioned hashes (`0x02`). -/
 def pqVersion : UInt8 := 0x02
 
 /-- `MERKLE_LEAF_DOMAIN_V1 = 0x17000000`. -/
@@ -129,12 +129,12 @@ def IsCodewordBatch {r : Nat} (blobs : Fin r → Row) : Prop :=
 def cellBytes (cell : Cell) : List UInt8 :=
   (List.ofFn cell).flatMap F.toBytes
 
-/-- Canonical encoding of a list of blob commitments (EIP-8479 `encode_blob_commitments`):
+/-- Canonical encoding of a list of blob commitments:
 8-byte little-endian count followed by the concatenated 32-byte roots. -/
 def encodeBlobCommitments (roots : List Digest256) : List UInt8 :=
   wordBytes (UInt64.ofNat roots.length) ++ roots.flatMap digestBytes
 
-/-- EIP-8479 versioned hash: replaces byte `0` of a blob commitment with `PQ_VERSION = 0x02`. -/
+/-- Versioned hash: replaces byte `0` of a blob commitment with `PQ_VERSION = 0x02`. -/
 def blobCommitmentToVersionedHash (commitment : Digest256) : List UInt8 :=
   pqVersion :: (digestBytes commitment).tail
 
@@ -197,16 +197,16 @@ def blobLeafWith (row : Row) (j : Nat) : m Digest256 :=
   if h : j < cellsPerRow then cellLeafWith π (rowCell row ⟨j, h⟩)
   else cellLeafWith π (fun _ ↦ 0)
 
-/-- **Per-blob Merkle commitment** (EIP-8479 `compute_blob_merkle_root`). -/
+/-- **Per-blob Merkle commitment**. -/
 def blobRootWith (row : Row) : m Digest256 :=
   merkleRootWith π merkleDepth (blobLeafWith π row)
 
-/-- **Cell opening** (EIP-8479 `compute_cell_path`): 7 sibling hashes from leaf to root. -/
+/-- **Cell opening**: 7 sibling hashes from leaf to root. -/
 def openCellWith (row : Row) (col : Fin cellsPerRow) : m CellOpening := do
   let p ← merklePathWith π merkleDepth (blobLeafWith π row) col.val
   pure ⟨p⟩
 
-/-- **Cell opening verification** (EIP-8479 `compute_root_from_path == commitment`):
+/-- **Cell opening verification**:
 rejects malformed opening depths (`opening.path.length ≠ merkleDepth = 7`) before hashing,
 then hashes the cell and climbs the 7-sibling Merkle path to compare with `commitment`. -/
 def verifyCellWith (commitment : Digest256) (col : Fin cellsPerRow)
@@ -219,20 +219,20 @@ def verifyCellWith (commitment : Digest256) (col : Fin cellsPerRow)
 
 /-! ## Batch commitment, challenge derivation, & public input hash -/
 
-/-- **Blob batch commitment** (EIP-8479 `compute_blob_batch_commitment`). -/
+/-- **Blob batch commitment**. -/
 def batchCommitmentWith (roots : List Digest256) : m Digest256 :=
   keccak256With π (blobBatchDomain ++ encodeBlobCommitments roots)
 
-/-- **Challenge seed** (EIP-8479 `keccak256(LEANDA_CHALLENGE_V1 || encode_blob_commitments(roots))`). -/
+/-- **Challenge seed**: `keccak256(LEANDA_CHALLENGE_V1 || encodeBlobCommitments(roots))`. -/
 def challengeSeedWith (roots : List Digest256) : m Digest256 :=
   keccak256With π (challengeDomain ++ encodeBlobCommitments roots)
 
-/-- **Ordered pair of Reed–Solomon challenges** `(z₀, z₁) ∈ F × F` (EIP-8479 `compute_leanda_challenges`). -/
+/-- **Ordered pair of Reed–Solomon challenges** `(z₀, z₁) ∈ F × F`. -/
 def challengesWith (roots : List Digest256) : m (F × F) := do
   let seed ← challengeSeedWith π roots
   pure (challengesOfSeed seed)
 
-/-- **Public-input digest** (EIP-8479 `compute_blob_batch_public_input_hash`). -/
+/-- **Public-input digest** binding the batch commitment and challenge seed. -/
 def publicInputHashWith (roots : List Digest256) : m Digest256 := do
   let batchCom ← batchCommitmentWith π roots
   let seed ← challengeSeedWith π roots
@@ -261,15 +261,15 @@ def dualCodewordAt (z : F) (b : Fin (2 ^ logM)) : F :=
 def innerProduct (L : Fin (2 ^ logM) → F) (row : Row) : F :=
   (List.ofFn fun b ↦ L b * row b).sum
 
-/-- Single-blob membership check for one challenge `z` (EIP-8479 `verify_reed_solomon_relation`). -/
+/-- Single-blob membership check for one challenge `z`. -/
 def rowMembershipCheck (z : F) (row : Row) : Bool :=
   decide (innerProduct (dualCodewordAt z) row = 0)
 
-/-- Batch membership check: every blob must pass both `z₀` and `z₁` independently (EIP-8479 `run_guest`). -/
+/-- Batch membership check: every blob must pass both `z₀` and `z₁` independently. -/
 def batchMembershipCheck {r : Nat} (z₀ z₁ : F) (blobs : Fin r → Row) : Bool :=
   decide (∀ i : Fin r, rowMembershipCheck z₀ (blobs i) = true ∧ rowMembershipCheck z₁ (blobs i) = true)
 
-/-! ## The EIP-8479 batch relation -/
+/-! ## Batch relation -/
 
 /-- Sequence `r` monadic actions into a list of length `r`. -/
 def mapFinM {m : Type → Type} [Monad m] {α : Type} : {r : Nat} → (Fin r → m α) → m (List α)
@@ -279,7 +279,7 @@ def mapFinM {m : Type → Type} [Monad m] {α : Type} : {r : Nat} → (Fin r →
     let tl ← mapFinM fun i : Fin r ↦ f i.succ
     pure (hd :: tl)
 
-/-- Runs EIP-8479's batch relation (`run_guest`), returning `(accepted, actualRoots)` where
+/-- Runs the LeanDA batch relation, returning `(accepted, actualRoots)` where
 `actualRoots` are the per-blob Merkle roots computed from `blobs`. -/
 def relationWithRoots {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
     {r : Nat} (roots : Fin r → Digest256) (blobs : Fin r → Row) : m (Bool × List Digest256) := do
@@ -289,7 +289,7 @@ def relationWithRoots {m : Type → Type} [Monad m] (π : KeccakState → m Kecc
   let actualBatch ← batchCommitmentWith π actualRoots
   pure (decide (actualBatch = expectedBatch) && batchMembershipCheck z₀ z₁ blobs, actualRoots)
 
-/-- **EIP-8479 LeanDA batch relation** over a permutation `π`:
+/-- **LeanDA batch relation** over a permutation `π`:
 given declared per-blob commitments `roots` and private extended blobs `blobs`, the host derives
 `expectedBatch = batchCommitment(roots)` and `(z₀, z₁) = challenges(roots)`, and the guest
 recomputes every blob's Merkle root, checks `batchCommitment(actualRoots) == expectedBatch`, and

@@ -6,14 +6,11 @@ import Proof.LeanDa.Costs
 @[expose] public section
 
 /-!
-# leanDA: the costs of the honest operations (EIP-8479)
+# leanDA: honest-party permutation costs
 
-Worst-case calls of `π` for EIP-8479 LeanDA's honest operations (`fixedCosts`):
-- `verifyCell`: at most `23` permutations (`16` for the 2,052-byte domain-prefixed cell + `7` Merkle siblings);
-- `blobRoot`: at most `2,175` permutations (`128 × 16 + 127` per blob);
-- `batchCommitment`: at most `(32 * r + 12) / 136 + 1` permutations for `r` blob roots;
-- `challenges`: at most `(32 * r + 12) / 136 + 1` permutations for `r` blob roots;
-- `relation`: at most `relationCalls r = 2,175 * r + 3 * ((32 * r + 12) / 136 + 1)` permutations for `r` blobs.
+Worst-case calls of `π` for every honest operation: `23` for `verifyCellWith` (on any opening),
+`2,175` for `blobRootWith`, `(32r + 12) / 136 + 1` for `batchCommitmentWith` and `challengesWith`,
+and `relationCalls r = 2,175r + 3 * ((32r + 12) / 136 + 1)` for `relationWith`.
 -/
 
 namespace leanDA

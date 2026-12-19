@@ -4,7 +4,7 @@ public import Model.ErasureCodeCommitment
 public import Proof.LeanDa.Subspace
 
 /-!
-# Completeness of EIP-8479 LeanDA
+# Completeness of LeanDA
 
 For every permutation `π` of `KeccakState`:
 1. Every column opening of a blob's Merkle commitment verifies (`verifyCell_openCell`);
@@ -65,7 +65,7 @@ private theorem mapFinM_id {α : Type} :
   | r + 1, f => by
     simp only [mapFinM, Id.run_bind, Id.run_pure, List.ofFn_succ, mapFinM_id]
 
-/-- **EIP-8479 LeanDA is perfectly complete for every permutation `π`.** -/
+/-- **LeanDA is perfectly complete for every permutation `π`.** -/
 theorem leanDa_complete : leanDA.Model.Complete := by
   intro π
   refine ⟨fun row col ↦ ?_, fun r messages ↦ ?_⟩

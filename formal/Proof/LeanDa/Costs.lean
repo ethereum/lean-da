@@ -5,15 +5,7 @@ public import Proof.Common.CostCombinators
 public import Proof.LeanDa.RomSecurity
 
 /-!
-# Worst-case Keccak-f[1600] permutation costs of EIP-8479 LeanDA's honest operations
-
-- `verifyCellWith` (on a 7-sibling opening): at most `23` permutations (`16` for the 2,052-byte
-  domain-prefixed cell + `7` Merkle siblings).
-- `blobRootWith`: at most `2,175` permutations (`128 × 16 + 127` per blob).
-- `batchCommitmentWith` (on `r` blob roots): at most `(32 * r + 12) / 136 + 1` permutations.
-- `challengesWith` (on `r` blob roots): at most `(32 * r + 12) / 136 + 1` permutations.
-- `relationWith` (on `r` blobs): at most `relationCalls r = 2,175 * r + 3 * ((32 * r + 12) / 136 + 1)`
-  permutations.
+# Worst-case Keccak-f[1600] permutation costs of leanDA's honest operations
 -/
 
 @[expose] public section
@@ -80,7 +72,7 @@ private theorem climbWith_cost (node : Digest256) (q : ℕ) (ss : List Digest256
     · have hres := (nodeHashWith_cost s node).bind fun p ↦ ih p (q / 2)
       rwa [Nat.add_comm] at hres
 
-private theorem verifyCellWith_cost (commitment : Digest256) (col : Fin cellsPerRow)
+theorem verifyCellWith_cost (commitment : Digest256) (col : Fin cellsPerRow)
     (cell : Cell) (opening : CellOpening) :
     QueryCostAtMost (verifyCellWith queryPermutation commitment col cell opening)
       permutationCallCost 23 := by
@@ -187,7 +179,7 @@ private theorem relationWith_cost (r : ℕ) (roots : Fin r → Digest256) (blobs
         isWeightBound_pure _ _ 0).mono ?_
   unfold relationCalls; omega
 
-/-- Worst-case permutation-call costs of EIP-8479 LeanDA's honest operations. -/
+/-- Worst-case permutation-call costs of leanDA's honest operations. -/
 theorem costsAtMost :
     CostsAtMost 23 2175
       (fun r ↦ (32 * r + 12) / 136 + 1)

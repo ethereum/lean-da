@@ -4,7 +4,7 @@ public import Proof.Quantum.Reduction
 public import Proof.Quantum.Verifier
 public import Proof.Quantum.Parallel
 
-/-! # Transfer the two EIP-8479 games to the compressed database bound -/
+/-! # Transfer the two LeanDA games to the compressed database bound -/
 
 @[expose] public section
 

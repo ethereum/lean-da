@@ -5,7 +5,7 @@ public import Proof.Common.Lanes
 public import Mathlib.Data.Fintype.BigOperators
 
 /-!
-# Normalized subspace polynomials and 2-challenge RS membership soundness (EIP-8479)
+# Normalized subspace polynomials and 2-challenge RS membership soundness
 
 Proves:
 - `dualCodewordAt_expand`: `L_z(point b) = Σ_(u < 2^13) z^u · X_u(point b)`;

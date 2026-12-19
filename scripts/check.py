@@ -3,20 +3,16 @@
 
     python3 scripts/check.py            (needs pycryptodome)
     python3 scripts/check.py --write    writes generated files instead of comparing them
-    python3 scripts/check.py --built    records the Lean sources as built: run after `lake build` succeeds
 
 Checks:
-- formal/Scheme/Spec.lean parameters and EIP-8479 domain separation tags match scripts/scheme.py;
+- formal/Scheme/Spec.lean parameters and domain separation tags match scripts/scheme.py;
 - formal/StatementsCheck.lean matches scripts/StatementsCheck.lean.in + scripts/scheme.py;
 - formal/comparator.json matches the headline theorems in formal/AxiomsCheck.lean and formal/Challenge.lean;
 - formal/lakefile.toml and formal/**/*.lean do not enable debug.skipKernelTC;
 - README.md parameter and cost rows match scripts/scheme.py;
-- scripts/leanda.py self-tests pass and match formal/Tests/Vectors.lean;
-- formal/BUILT matches the current Lean sources in formal/.
+- scripts/leanda.py self-tests pass and match formal/Tests/Vectors.lean and formal/Tests/Keccak.lean.
 """
 
-import glob
-import hashlib
 import json
 import os
 import re
@@ -40,32 +36,6 @@ def check(ok, what):
 def read(*path):
     return open(os.path.join(ROOT, *path)).read()
 
-
-# ---------------------------------------------------------------- formal/BUILT
-
-FORMAL = os.path.join(ROOT, "formal")
-sources = sorted(
-    p for p in glob.glob(os.path.join(FORMAL, "**", "*.lean"), recursive=True)
-    if "/.lake/" not in p
-)
-for extra in ("lakefile.toml", "lake-manifest.json", "lean-toolchain", "comparator.json"):
-    ep = os.path.join(FORMAL, extra)
-    if os.path.exists(ep):
-        sources.append(ep)
-sources.sort()
-h = hashlib.sha256()
-for p in sources:
-    rel = os.path.relpath(p, FORMAL).encode("utf-8")
-    data = open(p, "rb").read()
-    h.update(rel + b"\x00" + str(len(data)).encode("ascii") + b"\x00" + data)
-built = h.hexdigest() + "\n"
-if "--built" in sys.argv:
-    open(os.path.join(FORMAL, "BUILT"), "w").write(built)
-    sys.exit(0)
-check(
-    os.path.exists(os.path.join(FORMAL, "BUILT")) and read("formal", "BUILT") == built,
-    "formal/ changed since the build that formal/BUILT records: build it, then `python3 scripts/check.py --built`",
-)
 
 # ---------------------------------------------------------------- generated formal/StatementsCheck.lean
 
@@ -123,17 +93,14 @@ def sync_prefixed_lines(text, replacements):
 
 def render_readme():
     def row(prop, val):
-        return f"| {prop:<19} | {val:<74} |"
+        return f"| {prop:<16} | {val:<74} |"
 
     repls = [
-        ("| Blob payload        | ", row("Blob payload", f"2^{S.LOG_K} = {S.BLOB_SYMBOLS:,} symbols ({S.BLOB_BYTES // 1024} KiB, 16 B per GF(2^128) symbol)")),
-        ("| Extended blob       | ", row("Extended blob", f"2^{S.LOG_M} = {S.CODEWORD_SYMBOLS:,} symbols ({S.CODEWORD_BYTES // 1024} KiB, rate 1/2 systematic)")),
-        ("| Sampling cell       | ", row("Sampling cell", f"2^{S.LOG_CELL_SYMBOLS} = {S.CELL_SYMBOLS:,} symbols ({S.CELL_BYTES // 1024} KiB); {S.CELLS_PER_ROW} cells/blob (any 64 recover)")),
-        ("| Batch size          | ", row("Batch size", "Unbounded r >= 0 blobs (length-prefixed flat batch commitment)")),
-        ("| Cell opening        | ", row("Cell opening", f"{S.MERKLE_DEPTH} Merkle siblings ({S.MERKLE_DEPTH * S.DIGEST_BYTES} B; per-blob depth-{S.MERKLE_DEPTH} domain-separated tree)")),
-        ("| Position binding    | ", row("Position binding", f"Q^2 / 2^{S.POSITION_BINDING_EXP} (~128-bit) in the random permutation model")),
-        ("| Membership sound    | ", row("Membership sound", f"(Q + 1) / 2^{S.MEMBERSHIP_LINEAR_EXP} + (r + 4) * (Q + relationCalls r)^2 / 2^{S.MEMBERSHIP_QUAD_EXP} in the RPM")),
-        ("| Honest costs        | ", row("Honest costs", f"verifyCell: {S.VERIFY_CELL_PERMS} perms · blobRoot: {S.BLOB_ROOT_PERMS:,} perms · relation(r): {S.BLOB_ROOT_PERMS:,}r + 3*batch(r)")),
+        ("| Blob payload     | ", row("Blob payload", f"{S.BLOB_BYTES // 1024} KiB (`2^{S.LOG_K}` symbols, 16 B per `GF(2^128)` symbol)")),
+        ("| Extended blob    | ", row("Extended blob", f"{S.CODEWORD_BYTES // 1024} KiB (`2^{S.LOG_M}` symbols, rate 1/2 systematic)")),
+        ("| Sampling cell    | ", row("Sampling cell", f"{S.CELL_BYTES // 1024} KiB (`{S.CELL_SYMBOLS}` symbols); `{S.CELLS_PER_ROW}` cells/blob (any `64` recover the payload)")),
+        ("| Cell opening     | ", row("Cell opening", f"{S.MERKLE_DEPTH} Merkle siblings (`{S.MERKLE_DEPTH * S.DIGEST_BYTES}` B; depth-{S.MERKLE_DEPTH} domain-separated tree per blob)")),
+        ("| Honest costs     | ", row("Honest costs", f"`verifyCell`: {S.VERIFY_CELL_PERMS} perms · `blobRoot`: {S.BLOB_ROOT_PERMS:,} perms · `relation(r)`: `{S.BLOB_ROOT_PERMS:,}r + 3·batch(r)`")),
     ]
     readme_path = os.path.join(ROOT, "README.md")
     if not os.path.exists(readme_path):
@@ -302,6 +269,6 @@ if errors:
     print("\n".join("DIFFERS: " + e for e in errors))
     sys.exit(1)
 if fast:
-    print("ok: generated files are current and formal/ is the tree built last (--fast skipped leanda.py)")
+    print("ok: generated files and comparator config are current (--fast skipped leanda.py)")
 else:
-    print("ok: generated files are current, leanda.py matches formal/Tests/Vectors.lean and EIP-8479 tests, formal/ is the tree built last")
+    print("ok: generated files, comparator config, and cross-language KATs are consistent")

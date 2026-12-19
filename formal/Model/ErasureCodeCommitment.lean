@@ -5,10 +5,10 @@ public import Scheme.Spec
 public import VCVio.EvalDist.ProbabilityNotation
 
 /-!
-# Erasure code commitment games in the random permutation model (EIP-8479)
+# Erasure code commitment games in the random permutation model
 
-Completeness, per-blob position binding, and batch committed membership soundness for EIP-8479
-LeanDA in the classical random permutation model (`Model/RandomPermutationModel.lean`).
+Completeness, per-blob position binding, and batch committed membership soundness for leanDA
+in the classical random permutation model (`Model/RandomPermutationModel.lean`).
 -/
 
 @[expose] public section
@@ -46,15 +46,15 @@ def positionBindingGame (adversary : PositionBindingAdversary) :
 abbrev MembershipAdversary (r : ℕ) :=
   OracleComp RandomPermutationOracles ((Fin r → Digest256) × (Fin r → Row))
 
-/-- Outcome of `membershipGame`: whether EIP-8479's batch relation accepted, whether the blobs'
-actual per-blob Merkle roots equal the declared `roots`, and the submitted blobs. -/
+/-- Outcome of `membershipGame`: whether the batch relation accepted, whether the blobs' actual
+per-blob Merkle roots equal the declared `roots`, and the submitted blobs. -/
 structure MembershipResult (r : ℕ) where
   accepted : Bool
   rootsMatch : Bool
   blobs : Fin r → Row
 
-/-- The non-interactive committed membership game: run the adversary, check EIP-8479's batch
-relation (`relationWithRoots`), and record whether the recomputed blob roots match `roots`. -/
+/-- The non-interactive committed membership game: run the adversary, check the batch relation
+(`relationWithRoots`), and record whether the recomputed blob roots match `roots`. -/
 def membershipGame (r : ℕ) (adversary : MembershipAdversary r) :
     OracleComp RandomPermutationOracles (MembershipResult r) := do
   let (roots, blobs) ← adversary
@@ -63,7 +63,7 @@ def membershipGame (r : ℕ) (adversary : MembershipAdversary r) :
 
 /-- **Completeness, for every function `π`**:
 1. Every column opening of a blob's Merkle commitment verifies;
-2. For any batch size `r`, any `r` encoded payload blobs satisfy EIP-8479's batch relation at their
+2. For any batch size `r`, any `r` encoded payload blobs satisfy the batch relation at their
    per-blob Merkle roots. -/
 def Complete : Prop :=
   ∀ (π : KeccakState → KeccakState),
@@ -75,13 +75,13 @@ def Complete : Prop :=
         (fun i ↦ blobRoot π (encodeRow (messages i)))
         (fun i ↦ encodeRow (messages i))) = true
 
-/-- **Per-blob position binding in the random permutation model**: for every adversary whose game
-(including both 7-sibling cell verifications) makes at most `Q` calls of `π` and `π⁻¹` on every
-path, opening one column of a blob commitment to two different cells succeeds with probability at
-most `bound Q`. -/
+/-- **Per-blob position binding in the random permutation model**: for every adversary making at
+most `Q` calls of `π` and `π⁻¹` on every path (the two cell verifications are not charged to `Q`),
+opening one column of a blob commitment to two different cells succeeds with probability at most
+`bound Q`. -/
 def PositionBinding (bound : ℕ → ℝ≥0∞) : Prop :=
   ∀ (adversary : PositionBindingAdversary) (Q : ℕ),
-    QueryCostAtMost (positionBindingGame adversary) permutationCallCost Q →
+    QueryCostAtMost adversary permutationCallCost Q →
       Pr{let b ← runWithRandomPermutation (positionBindingGame adversary)}[b = true] ≤ bound Q
 
 /-- **Batch committed membership soundness in the random permutation model**: for any batch size

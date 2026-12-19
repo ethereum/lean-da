@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The cost model and parameters of EIP-8479 leanDA, matching formal/Scheme/Spec.lean.
+"""The cost model and parameters of leanDA, matching formal/Scheme/Spec.lean.
 
     python3 scripts/scheme.py            prints parameters, costs, and security bounds
 
@@ -24,7 +24,7 @@ CELL_BYTES = CELL_SYMBOLS * SYMBOL_BYTES          # 2,048 B (2 KiB)
 DIGEST_BYTES = 32
 RATE_BYTES = 136                # Keccak-256 rate (1,088 bits)
 
-# EIP-8479 domain separation tags & version byte
+# Domain separation tags & version byte
 PQ_VERSION = 0x02
 MERKLE_LEAF_DOMAIN_V1 = bytes([0x17, 0x00, 0x00, 0x00])
 MERKLE_NODE_DOMAIN_V1 = bytes([0x18, 0x00, 0x00, 0x00])
@@ -56,7 +56,7 @@ def batch_hash_perms(r: int) -> int:
 
 
 def relation_perms(r: int) -> int:
-    """Exact Keccak-f[1600] permutations for EIP-8479 `relationWith` on `r` blobs."""
+    """Exact Keccak-f[1600] permutations for `relationWith` on `r` blobs."""
     return BLOB_ROOT_PERMS * r + 3 * batch_hash_perms(r)
 
 
@@ -74,7 +74,7 @@ if __name__ == "__main__":
     assert relation_perms(1) == 2178
     assert relation_perms(6) == 13056
 
-    print("EIP-8479 leanDA parameters:")
+    print("leanDA parameters:")
     print(f"  blob payload:       {BLOB_SYMBOLS:,} symbols ({BLOB_BYTES // 1024} KiB)")
     print(f"  extended blob:      {CODEWORD_SYMBOLS:,} symbols ({CODEWORD_BYTES // 1024} KiB, rate 1/2)")
     print(f"  cell:               {CELL_SYMBOLS:,} symbols ({CELL_BYTES // 1024} KiB), {CELLS_PER_ROW} cells/blob")

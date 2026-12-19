@@ -7,9 +7,9 @@ public import Proof.Common.Transfer
 public import Proof.Common.Keccak
 
 /-!
-# Random-oracle security of EIP-8479 LeanDA
+# Random-oracle security of LeanDA
 
-Proves both security properties of EIP-8479 LeanDA in the pure random-oracle model
+Proves both security properties of LeanDA in the pure random-oracle model
 (`H : List UInt8 → DigestBytes`, `romRun`):
 
 1. **Position binding** (`positionBinding_rom`): two distinct cells at column `col` with valid
@@ -135,7 +135,7 @@ theorem digestBytes_vec_injective : Function.Injective (Vector.toList : DigestBy
       Vector.getElem?_eq_getElem hi, Vector.getElem?_eq_getElem hi] at h
     exact Option.some.inj h
 
-/-! ## Hash-parameterized EIP-8479 algorithms -/
+/-! ## Hash-parameterized LeanDA algorithms -/
 
 section WithHash
 

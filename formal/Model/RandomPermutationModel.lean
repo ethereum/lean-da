@@ -1,13 +1,8 @@
 module
 
-public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
-public import VCVio.EvalDist.ProbabilityBounds
-public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
-public import VCVio.OracleComp.QueryTracking.WriterCost
-public import VCVio.EvalDist.Monad.UniformTable
 public import Scheme.Keccak
 
 /-!

@@ -8,9 +8,9 @@ public import Scheme.Fast.Keccak
 public import Scheme.Fast.Field
 
 /-!
-# The fields (EIP-8479)
+# The fields
 
-`K = GF(2^64)` and `F = GF(2^128)` as specified in EIP-8479 (Post-Quantum PeerDAS):
+`K = GF(2^64)` and `F = GF(2^128)`:
 
 ```text
 K = GF(2)[t] / (t^64 + t^4 + t^3 + t + 1)    a 64-bit lane, bit i the coefficient of t^i

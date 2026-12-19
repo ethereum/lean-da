@@ -1,13 +1,12 @@
 module
 
-public import Model.Quantum.Adversary
+public import Model.Quantum.RandomPermutationModel
 public import Scheme.Spec
 
-/-! # EIP-8479 security games with quantum permutation queries
+/-! # Security games with quantum permutation queries
 
-The adversary returns classical data. The verifier is deterministic, so we evaluate it directly
-at the same sampled permutation rather than measure a separate oracle program. Only adversary
-rounds count towards `q`; each round acts coherently on `P` slots.
+The adversary returns classical data and the deterministic verifier runs against the same sampled
+permutation. Only adversary rounds count towards `q`; each round acts coherently on `P` slots.
 -/
 
 @[expose] public section

@@ -7,7 +7,7 @@ public import Scheme.Spec
 public import Proof.Common.FieldLaws
 
 /-!
-# Algebraic setting for EIP-8479 LeanDA
+# Algebraic setting for LeanDA
 
 The base field `K = GF(2^64)` as a `GF(2)`-algebra, the embedding `ι : K →+* F` into
 `F = GF(2^128) = K[Y] / (Y^2 + t*Y + 1)`, and the standard `GF(2)`-basis `e_c = t^c` (`c < 16`)

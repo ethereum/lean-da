@@ -2,7 +2,6 @@ import Model.RandomPermutationModel
 import Model.ErasureCodeCommitment
 import Model.Costs
 import Model.Quantum.RandomPermutationModel
-import Model.Quantum.Adversary
 import Model.Quantum.ErasureCodeCommitment
 import Scheme.Keccak
 import Scheme.Field

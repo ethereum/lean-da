@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Python reference implementation of EIP-8479 leanDA, matching formal/Scheme/Spec.lean.
+"""Python reference implementation of leanDA, matching formal/Scheme/Spec.lean.
 
 Implements:
 - Binary extension fields K = GF(2)[t]/(t^64 + t^4 + t^3 + t + 1) and F = K[Y]/(Y^2 + t*Y + 1) = GF(2^128);
@@ -281,13 +281,13 @@ def _merkle_levels(leaves: Sequence[bytes]) -> list[list[bytes]]:
 
 
 def compute_blob_merkle_root(cells: Sequence[bytes]) -> bytes:
-    """Per-blob 7-level domain-separated Merkle root (EIP-8479 `compute_blob_merkle_root`)."""
+    """Per-blob 7-level domain-separated Merkle root (`compute_blob_merkle_root`)."""
     _require(len(cells) == S.CELLS_PER_ROW, f"expected {S.CELLS_PER_ROW} cells, got {len(cells)}")
     return _merkle_levels([hash_cell_leaf(c) for c in cells])[-1][0]
 
 
 def compute_cell_path(cells: Sequence[bytes], col: int) -> list[bytes]:
-    """7-sibling Merkle authentication path for column `col` (EIP-8479 `compute_cell_path`)."""
+    """7-sibling Merkle authentication path for column `col` (`compute_cell_path`)."""
     _require(
         len(cells) == S.CELLS_PER_ROW and 0 <= col < S.CELLS_PER_ROW,
         f"invalid cells/column: len={len(cells)}, col={col}",
@@ -302,7 +302,7 @@ def compute_cell_path(cells: Sequence[bytes], col: int) -> list[bytes]:
 
 
 def compute_root_from_path(cell_bytes: bytes, col: int, path: Sequence[bytes]) -> bytes:
-    """Climb a 7-sibling domain-separated Merkle path (EIP-8479 `compute_root_from_path`)."""
+    """Climb a 7-sibling domain-separated Merkle path (`compute_root_from_path`)."""
     _require(
         len(path) == S.MERKLE_DEPTH and 0 <= col < S.CELLS_PER_ROW,
         f"invalid path/column: len={len(path)}, col={col}",
@@ -448,7 +448,7 @@ KAT_DUAL_SAMPLES = {
 }
 
 
-# ---------------------------------------------------------------------------- Self-test & EIP-8479 checks
+# ---------------------------------------------------------------------------- Self-test & KAT checks
 
 def self_test() -> None:
     # 1. Field F = K[Y]/(Y^2 + t*Y + 1) arithmetic & invertibility checks
@@ -527,4 +527,4 @@ def self_test() -> None:
 
 if __name__ == "__main__":
     self_test()
-    print("ok: EIP-8479 leanda.py self-tests passed")
+    print("ok: leanda.py self-tests passed")

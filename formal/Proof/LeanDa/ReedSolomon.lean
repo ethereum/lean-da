@@ -7,7 +7,7 @@ public import Mathlib.LinearAlgebra.Dimension.Constructions
 public import Mathlib.LinearAlgebra.Lagrange
 
 /-!
-# Reed–Solomon code duality and interpolation over `F = GF(2^128)` (EIP-8479)
+# Reed–Solomon code duality and interpolation over `F = GF(2^128)`
 
 Proves:
 - `orthogonal_rsCode`: at rate `1/2` over the additive domain `point 0 … point (2^14 - 1)` in `K`,

@@ -3,11 +3,10 @@ module
 public import Model.ErasureCodeCommitment
 
 /-!
-# The costs of the honest parties (EIP-8479)
+# Honest-party permutation costs
 
-Worst-case Keccak-f[1600] permutation calls of EIP-8479's honest operations (`verifyCellWith`,
-`blobRootWith`, `batchCommitmentWith`, `challengesWith`, `relationWith`), with probability one over
-the random permutation (`CostsAtMost`).
+Worst-case Keccak-f[1600] permutation calls of leanDA's honest operations (`CostsAtMost`),
+with probability one over the random permutation.
 -/
 
 @[expose] public section
@@ -28,12 +27,7 @@ noncomputable def withQueryCost {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : 
       let r ← next u
       pure (r.1, cost t + r.2)) oa
 
-/-- The fixed costs of EIP-8479 LeanDA's honest operations, in calls of `π`:
-- `verifyCell`: `23` permutations (`16` for the 2,052-byte domain-prefixed cell + `7` Merkle siblings);
-- `blobRoot`: `2,175` permutations (`128 × 16 + 127` per blob);
-- `batchCommitment`: `(32 * r + 12) / 136 + 1` permutations for `r` blob roots;
-- `challenges`: `(32 * r + 12) / 136 + 1` permutations for `r` blob roots;
-- `relation`: `relationCalls r = 2,175 * r + 3 * ((32 * r + 12) / 136 + 1)` permutations for `r` blobs. -/
+/-- Worst-case permutation-call bounds for leanDA's honest operations. -/
 structure CostsAtMost (verifyCellCalls blobRootCalls : ℕ)
     (batchCalls challengeCalls relCalls : ℕ → ℕ) : Prop where
   verifyCell : ∀ (commitment : Digest256) (col : Fin cellsPerRow)

@@ -1,18 +1,19 @@
 module
 
 public import Model.ErasureCodeCommitment
+public import Proof.LeanDa.Costs
 public import Proof.LeanDa.RomSecurity
 public import Proof.Common.PiOnly
 public import Proof.Common.Keccak
 
 /-!
-# Random-permutation-model security of EIP-8479 LeanDA
+# Random-permutation-model security of leanDA
 
 Transfers the random-oracle bounds of `Proof.LeanDa.RomSecurity` (`positionBinding_rom` and
 `membershipSoundness_rom`) to the classical random permutation model (`RandomPermutationOracles`,
 `runWithRandomPermutation`) via Keccak-256 indifferentiability (`Common.keccak256_transfer`):
 
-* `leanDa_positionBinding`: `PositionBinding (fun Q ↦ (Q : ℝ≥0∞) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 255)`
+* `leanDa_positionBinding`: `PositionBinding (fun Q ↦ ((Q : ℝ≥0∞) + 46) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 255)`
 * `leanDa_membershipSoundness`:
   `MembershipSound (fun r Q ↦ ((Q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 230 + ((r : ℝ≥0∞) + 4) * ((Q : ℝ≥0∞) + relationCalls r) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 256)`
 -/
@@ -275,11 +276,18 @@ theorem isWeightBound_advS {α : Type} (A : OracleComp KSpecB α) (Q : ℕ)
 
 /-! ## Headline RPM theorems -/
 
-/-- **EIP-8479 per-blob position binding in the random permutation model**:
-`Pr[positionBindingGame adversary = true] ≤ Q^2 / 2^255`. -/
+/-- **Per-blob position binding in the random permutation model**:
+`Pr[positionBindingGame adversary = true] ≤ (Q + 46)^2 / 2^255`. -/
 theorem leanDa_positionBinding :
-    PositionBinding (fun Q ↦ (Q : ℝ≥0∞) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 255) := by
+    PositionBinding (fun Q ↦ ((Q : ℝ≥0∞) + 46) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 255) := by
   intro adversary Q hQ
+  have hQ_game : QueryCostAtMost (positionBindingGame adversary) permutationCallCost (Q + 46) := by
+    unfold positionBindingGame
+    exact (hQ.bind fun ⟨com, col, cell, op, cell', op'⟩ ↦
+      (leanDA.Proof.verifyCellWith_cost com col cell op).bind fun _ ↦
+        (leanDA.Proof.verifyCellWith_cost com col cell' op').bind fun _ ↦
+          isWeightBound_pure _ _ 0).mono (by omega)
+  let Q' : ℕ := Q + 46
   let mapOut :
       Digest256 × Fin cellsPerRow × Cell × CellOpening × Cell × CellOpening →
       DigestBytes × Fin cellsPerRow × Cell × List DigestBytes × Cell × List DigestBytes :=
@@ -293,8 +301,8 @@ theorem leanDa_positionBinding :
       simulateQ_expand_hToK, posBindingPostH, positionBindingGame, mapOut]
     refine bind_congr fun ⟨com, col, cell, op, cell', op'⟩ ↦ ?_
     simp only [simulateQ_pure, expandH_verifyCellH]
-  have hQ_H : QueryCostAtMost G_H permCallsH Q :=
-    (isWeightBound_expand_iff G_H Q).mp (hexp.symm ▸ hQ)
+  have hQ_H : QueryCostAtMost G_H permCallsH Q' :=
+    (isWeightBound_expand_iff G_H Q').mp (hexp.symm ▸ hQ_game)
   -- Relabel `G_H` to bytes (`rpmGame`)
   let A_B : OracleComp KSpecB _ := simulateQ relabel A_H
   have hrel : simulateQ relabel G_H =
@@ -303,7 +311,7 @@ theorem leanDa_positionBinding :
       simulateQ_relabel_hToK]
   have hQ_B : QueryCostAtMost
       (rpmGame (E := KRest) (C := KCap) (pure ()) (fun _ ↦ A_B) (fun _ ↦ posBindingPostH))
-      (queryCost (Dg := DigestBytes) keccakPadding) Q := by
+      (queryCost (Dg := DigestBytes) keccakPadding) Q' := by
     rw [queryCost_keccakPadding_eq_permCallsB, ← hrel]
     exact isWeightBound_relabel hQ_H
   -- Transfer RPM → ROM via `keccak256_transfer`
@@ -313,32 +321,33 @@ theorem leanDa_positionBinding :
     rw [← hexp, runK_expand, ← runKB, ← hrel]
     exact runK_relabel G_H
   rw [hdist.prEvent_eq]
-  have htr := (keccak256_transfer (pure ()) (fun _ ↦ A_B) (fun _ ↦ posBindingPostH) Q hQ_B
+  have htr := (keccak256_transfer (pure ()) (fun _ ↦ A_B) (fun _ ↦ posBindingPostH) Q' hQ_B
     (fun b ↦ b = true)).1
   have hQ_rom : QueryCostAtMost (advS keccakPadding KState.zero A_B >>= posBindingPostH)
-      romHashWeight Q := by
-    refine isWeightBound_advS_bind A_B posBindingPostH Q ?_
+      romHashWeight Q' := by
+    refine isWeightBound_advS_bind A_B posBindingPostH Q' ?_
     simpa [rpmGame, liftH] using hQ_B
-  have hrom := positionBinding_rom (advS keccakPadding KState.zero A_B) Q hQ_rom
+  have hrom := positionBinding_rom (advS keccakPadding KState.zero A_B) Q' hQ_rom
   simp only [pure_bind] at htr
   let G_real := realGame keccakPadding KState.zero
     (rpmGame (E := KRest) (C := KCap) (pure ()) (fun _ ↦ A_B) (fun _ ↦ posBindingPostH))
-  have h509 : (Q : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤ (Q : ℝ≥0∞) ^ 2 / 2 ^ 256 :=
+  have h509 : (Q' : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤ (Q' : ℝ≥0∞) ^ 2 / 2 ^ 256 :=
     ENNReal.div_le_div_left (pow_le_pow_right₀ (by norm_num : (1 : ℝ≥0∞) ≤ 2) (by norm_num)) _
   calc Pr{let a ← G_real}[a = true]
       ≤ Pr{let a ← romRun (advS keccakPadding KState.zero A_B >>= posBindingPostH)}[a = true] +
-          (Q : ℝ≥0∞) ^ 2 / 2 ^ 509 := htr
-    _ ≤ (Q : ℝ≥0∞) ^ 2 / 2 ^ 256 + (Q : ℝ≥0∞) ^ 2 / 2 ^ 509 :=
+          (Q' : ℝ≥0∞) ^ 2 / 2 ^ 509 := htr
+    _ ≤ (Q' : ℝ≥0∞) ^ 2 / 2 ^ 256 + (Q' : ℝ≥0∞) ^ 2 / 2 ^ 509 :=
         add_le_add_left hrom _
-    _ ≤ (Q : ℝ≥0∞) ^ 2 / 2 ^ 256 + (Q : ℝ≥0∞) ^ 2 / 2 ^ 256 :=
+    _ ≤ (Q' : ℝ≥0∞) ^ 2 / 2 ^ 256 + (Q' : ℝ≥0∞) ^ 2 / 2 ^ 256 :=
         add_le_add_right h509 _
-    _ = (Q : ℝ≥0∞) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 255 := by
+    _ = ((Q : ℝ≥0∞) + 46) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 255 := by
         rw [← ENNReal.add_div, ← two_mul, show (2 : ℝ≥0∞) ^ 256 = 2 * 2 ^ 255 by rw [← pow_succ'],
           ENNReal.mul_div_mul_left _ _ (by norm_num) (by norm_num), div_eq_mul_inv, ENNReal.inv_pow]
+        simp [Q']
 
-/-- **EIP-8479 batch committed membership soundness in the random permutation model**:
+/-- **Batch committed membership soundness in the random permutation model**:
 for any batch size `r` and adversary making at most `Q` permutation calls,
-`Pr[out.1 = true ∧ ¬ IsCodewordBatch out.2] ≤ (Q + 1) / 2^230 + (r + 4) * (Q + relationCalls r)^2 / 2^256`. -/
+`Pr[out.accepted = true ∧ (¬ IsCodewordBatch out.blobs ∨ out.rootsMatch = false)] ≤ (Q + 1) / 2^230 + (r + 4) * (Q + relationCalls r)^2 / 2^256`. -/
 theorem leanDa_membershipSoundness :
     MembershipSound (fun r Q ↦
       ((Q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 230 +

@@ -79,7 +79,7 @@ jobs:
       - name: Install pycryptodome
         run: pip install pycryptodome==4.7.0
 
-      - name: Check parameters, generated files, comparator, formal/BUILT, and Python KATs
+      - name: Check parameters, generated files, comparator, and Python KATs
         run: |
           python3 scripts/scheme.py
           python3 scripts/check.py
