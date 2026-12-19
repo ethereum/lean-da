@@ -33,8 +33,8 @@ def positionVerifier (out : PositionOutput) : OracleComp HashSpec Bool := do
 
 open scoped Classical in
 noncomputable def membershipVerifier {r : ℕ} (out : MembershipOutput r) : OracleComp HashSpec Bool := do
-  let b ← relationH readHash (fun i ↦ (out.1 i).toBytes) out.2
-  pure (b && decide (¬ IsCodewordBatch out.2))
+  let res ← relationH readHash (fun i ↦ (out.1 i).toBytes) out.2
+  pure (res.1 && decide (¬ IsCodewordBatch out.2 ∨ res.2 ≠ List.ofFn fun i ↦ (out.1 i).toBytes))
 
 /-! ## Composing transcript properties and permutation costs -/
 
@@ -249,8 +249,9 @@ private theorem postBatch {r : ℕ} (dom : List UInt8) (hd : dom.length = 4)
   exact h
 
 private theorem postRelation {r : ℕ} (roots : Fin r → DigestBytes) (blobs : Fin r → Row) :
-    Post R (relationH readHash roots blobs) (Model.relationCalls r) fun b ↦
-      b = true → ¬ IsCodewordBatch blobs → Collision R ∨ Forgery r R := by
+    Post R (relationH readHash roots blobs) (Model.relationCalls r) fun res ↦
+      res.1 = true → (¬ IsCodewordBatch blobs ∨ res.2 ≠ List.ofFn roots) →
+        Collision R ∨ Forgery r R := by
   unfold relationH batchCommitmentH challengeSeedH
   rw [show Model.relationCalls r = batchCost r + (batchCost r + (2175 * r + batchCost r)) by
     unfold Model.relationCalls batchCost; omega]
@@ -266,15 +267,17 @@ private theorem postRelation {r : ℕ} (roots : Fin r → DigestBytes) (blobs : 
   have heq : actual = roots := List.ofFn_injective
     (encodeRootsBytes_injective (List.append_cancel_left (key_eq hn hb he)))
   subst actual
-  exact Or.inr ⟨roots, blobs, seed, hbad, hpass, hs, ha⟩
+  rcases hbad with hnc | hne
+  · exact Or.inr ⟨roots, blobs, seed, hnc, hpass, hs, ha⟩
+  · exact absurd rfl hne
 
 private theorem postMembership {r : ℕ} (out : MembershipOutput r) :
     Post R (membershipVerifier out) (Model.relationCalls r) fun b ↦
       b = true → Collision R ∨ Forgery r R := by
   unfold membershipVerifier
-  refine (postRelation (fun i ↦ (out.1 i).toBytes) out.2).bind (n := 0) fun b hb ↦ postPure ?_
+  refine (postRelation (fun i ↦ (out.1 i).toBytes) out.2).bind (n := 0) fun res hres ↦ postPure ?_
   simp only [Bool.and_eq_true, decide_eq_true_iff]
-  exact fun h ↦ hb h.1 h.2
+  exact fun h ↦ hres h.1 h.2
 
 theorem membershipVerifier_sound {r : ℕ} (out : MembershipOutput r) {R : Table}
     {log : QueryLog HashSpec} (ht : IsTranscript (membershipVerifier out) (true, log))
@@ -389,10 +392,11 @@ private theorem replay_seed (roots : List Digest256) :
 
 private theorem replay_relation {r : ℕ} (roots : Fin r → Digest256) (blobs : Fin r → Row) :
     replay σ (relationH readHash (fun i ↦ (roots i).toBytes) blobs) =
-      Id.run (relationWith (fun x ↦ pure (σ x)) roots blobs) := by
+      let res := Id.run (relationWithRoots (fun x ↦ pure (σ x)) roots blobs)
+      (res.1, res.2.map Digest256.toBytes) := by
   have hof : (List.ofFn fun i ↦ (roots i).toBytes) = (List.ofFn roots).map Digest256.toBytes := by
     rw [List.map_ofFn]; rfl
-  simp only [relationH, relationWith, challengesWith, replay_bind, replay_pure, Id.run_bind,
+  simp only [relationH, relationWithRoots, challengesWith, replay_bind, replay_pure, Id.run_bind,
     Id.run_pure, hof, replay_batch, replay_seed, replay_roots, toBytes_injective.eq_iff,
     digestOfBytes_toBytes]
 
@@ -401,6 +405,15 @@ theorem logRun_membershipVerifier {r : ℕ} (out : MembershipOutput r) :
       (membershipVerifier out)).1 = membershipWin σ out := by
   change replay σ (membershipVerifier out) = _
   rw [membershipVerifier, replay_bind, replay_pure, replay_relation]
-  rfl
+  unfold membershipWin
+  have hof : (List.ofFn fun i ↦ (out.1 i).toBytes) = (List.ofFn out.1).map Digest256.toBytes := by
+    rw [List.map_ofFn]; rfl
+  have hinj :
+      ((Id.run (relationWithRoots (fun x ↦ pure (σ x)) out.1 out.2)).2.map Digest256.toBytes =
+        (List.ofFn out.1).map Digest256.toBytes) ↔
+      ((Id.run (relationWithRoots (fun x ↦ pure (σ x)) out.1 out.2)).2 = List.ofFn out.1) :=
+    (List.map_injective_iff.mpr toBytes_injective).eq_iff
+  congr 1
+  simp only [decide_eq_decide, hof, ne_eq, hinj]
 
 end leanDA.Proof.Quantum

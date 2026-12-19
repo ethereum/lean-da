@@ -79,7 +79,7 @@ theorem leanDa_complete : leanDA.Model.Complete := by
       simp [blobLeafWith, col.isLt]
     rw [hleaf]
     exact climbWith_merklePath π merkleDepth (blobLeafWith (fun x ↦ pure (π x)) row) col.val col.isLt
-  · unfold relationWith
+  · unfold relationWith relationWithRoots
     simp only [Id.run_bind, Id.run_pure, Bool.and_eq_true, decide_eq_true_eq]
     refine ⟨?_, ?_⟩
     · rw [mapFinM_id]

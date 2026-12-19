@@ -77,7 +77,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install pycryptodome
-        run: pip install pycryptodome
+        run: pip install pycryptodome==4.7.0
 
       - name: Check parameters, generated files, comparator, formal/BUILT, and Python KATs
         run: |
@@ -151,6 +151,15 @@ jobs:
                           p.unlink()
           '
 
-      - name: lake build
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: lake build and comparator
         working-directory: formal
-        run: lake build && lake build Challenge
+        run: |
+          lake build
+          lake build Challenge
+          lake comparator

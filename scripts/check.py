@@ -48,7 +48,17 @@ sources = sorted(
     p for p in glob.glob(os.path.join(FORMAL, "**", "*.lean"), recursive=True)
     if "/.lake/" not in p
 )
-built = hashlib.sha256(b"".join(open(p, "rb").read() for p in sources)).hexdigest() + "\n"
+for extra in ("lakefile.toml", "lake-manifest.json", "lean-toolchain", "comparator.json"):
+    ep = os.path.join(FORMAL, extra)
+    if os.path.exists(ep):
+        sources.append(ep)
+sources.sort()
+h = hashlib.sha256()
+for p in sources:
+    rel = os.path.relpath(p, FORMAL).encode("utf-8")
+    data = open(p, "rb").read()
+    h.update(rel + b"\x00" + str(len(data)).encode("ascii") + b"\x00" + data)
+built = h.hexdigest() + "\n"
 if "--built" in sys.argv:
     open(os.path.join(FORMAL, "BUILT"), "w").write(built)
     sys.exit(0)
@@ -164,6 +174,18 @@ for path, text in generated.items():
 # ---------------------------------------------------------------- formal/comparator.json & Challenge.lean
 
 comp_cfg = json.loads(read("formal", "comparator.json"))
+check(
+    comp_cfg.get("challenge_module") == "Challenge",
+    f"formal/comparator.json challenge_module must be 'Challenge', got {comp_cfg.get('challenge_module')!r}",
+)
+check(
+    comp_cfg.get("solution_module") == "leanDA",
+    f"formal/comparator.json solution_module must be 'leanDA', got {comp_cfg.get('solution_module')!r}",
+)
+check(
+    comp_cfg.get("permitted_axioms") == ["propext", "Quot.sound", "Classical.choice"],
+    f"formal/comparator.json permitted_axioms must be ['propext', 'Quot.sound', 'Classical.choice'], got {comp_cfg.get('permitted_axioms')!r}",
+)
 comp_theorems = comp_cfg.get("theorem_names", [])
 axioms_src = read("formal", "AxiomsCheck.lean")
 headline_theorems = re.findall(r"^#print axioms (leanDA\.[A-Za-z0-9_]+)\s*$", axioms_src, re.M)
@@ -172,6 +194,10 @@ check(
     f"formal/comparator.json theorem_names ({comp_theorems}) do not match headline theorems in formal/AxiomsCheck.lean ({headline_theorems})",
 )
 challenge_src = read("formal", "Challenge.lean")
+check(
+    re.search(r"^\s*(?:public\s+)?import\s+Proof\b", challenge_src, re.M) is None,
+    "formal/Challenge.lean must not import any Proof module",
+)
 for thm in comp_theorems:
     short = thm.removeprefix("leanDA.")
     check(
@@ -200,9 +226,16 @@ for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, "formal")):
 
 def _check_lean_vectors(leanda_mod):
     vectors = read("formal", "Tests", "Vectors.lean")
+    keccak_tests = read("formal", "Tests", "Keccak.lean")
+
     def fmt_lanes(digest):
         lanes = struct.unpack("<4Q", digest)
         return "#v[" + ", ".join(f"0x{w:016x}" for w in lanes) + "]"
+
+    def fmt_sym(sym):
+        return f"F.ofLimbs ⟨0x{sym[0]:016x}⟩ ⟨0x{sym[1]:016x}⟩"
+
+    # 1. Digests
     expected = {
         "katRoot0": fmt_lanes(leanda_mod.KAT_ROOT0),
         "katRoot1": fmt_lanes(leanda_mod.KAT_ROOT1),
@@ -213,6 +246,47 @@ def _check_lean_vectors(leanda_mod):
     for name, val in expected.items():
         m = re.search(rf"private def {name} : Digest256 :=\s*\n\s*(#v\[[^\]]+\])", vectors)
         check(m is not None and m.group(1) == val, f"formal/Tests/Vectors.lean:{name} does not match scripts/leanda.py")
+
+    # 2. Challenges and versioned hash
+    for name, sym in (("katChallenge0", leanda_mod.KAT_CHALLENGE0), ("katChallenge1", leanda_mod.KAT_CHALLENGE1)):
+        m = re.search(rf"private def {name} : F :=\s*\n\s*(F\.ofLimbs[^\n]+)", vectors)
+        check(m is not None and m.group(1).strip() == fmt_sym(sym), f"formal/Tests/Vectors.lean:{name} does not match scripts/leanda.py")
+
+    expected_vh0 = "[" + ", ".join(f"0x{b:02x}" for b in leanda_mod.KAT_VERSIONED_HASH0) + "]"
+    m_vh = re.search(r"private def katVersionedHash0 : List UInt8 :=\s*\n\s*(\[[^\]]+\])", vectors)
+    check(m_vh is not None and m_vh.group(1) == expected_vh0, "formal/Tests/Vectors.lean:katVersionedHash0 does not match scripts/leanda.py")
+
+    # 3. Full cell (128 symbols at col=77) and 7-sibling Merkle opening
+    blob0 = [((i + 1) & leanda_mod.MASK64, ((i * 7 + 3) ^ 0xA5A5) & leanda_mod.MASK64) for i in range(S.BLOB_SYMBOLS)]
+    cw0 = leanda_mod.encode_row(blob0)
+    cells0 = leanda_mod.row_cells(cw0)
+    cell77_syms = cw0[77 * S.CELL_SYMBOLS : 78 * S.CELL_SYMBOLS]
+    path77 = leanda_mod.compute_cell_path(cells0, 77)
+
+    m_cell = re.search(r"private def katCellArray : Array Symbol := #\[(.*?)\n\]", vectors, re.S)
+    lean_cell_lines = [line.strip().rstrip(",") for line in m_cell.group(1).splitlines() if line.strip()] if m_cell else []
+    check(
+        lean_cell_lines == [fmt_sym(sym) for sym in cell77_syms],
+        "formal/Tests/Vectors.lean:katCellArray does not match scripts/leanda.py cell 77",
+    )
+
+    m_open = re.search(r"private def katOpening : CellOpening := ⟨\[(.*?)\n\]⟩", vectors, re.S)
+    lean_open_lines = [line.strip().rstrip(",") for line in m_open.group(1).splitlines() if line.strip()] if m_open else []
+    check(
+        lean_open_lines == [fmt_lanes(sib) for sib in path77],
+        "formal/Tests/Vectors.lean:katOpening does not match scripts/leanda.py path for col 77",
+    )
+
+    # 4. Dual codeword samples
+    for idx, sym in leanda_mod.KAT_DUAL_SAMPLES.items():
+        pat = rf"#guard dualCodewordAt katChallenge0 ⟨{idx}, by decide⟩ == {re.escape(fmt_sym(sym))}(?:\s|$)"
+        check(re.search(pat, vectors) is not None, f"formal/Tests/Vectors.lean missing dualCodewordAt sample {idx}")
+
+    # 5. Keccak-256 rate-boundary KATs (135 B and 136 B)
+    for n in (135, 136):
+        want = fmt_lanes(leanda_mod.keccak256(bytes(range(n))))
+        pat = rf"#guard keccak256 \(\(List\.range {n}\)\.map UInt8\.ofNat\) ==\s*\n\s*{re.escape(want)}"
+        check(re.search(pat, keccak_tests) is not None, f"formal/Tests/Keccak.lean missing/mismatched {n}-byte Keccak-256 KAT")
 
 
 fast = "--fast" in sys.argv

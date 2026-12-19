@@ -27,11 +27,13 @@ def positionWin (σ : KeccakState → KeccakState) (out : PositionOutput) : Bool
     Id.run (verifyCellWith (fun x ↦ pure (σ x)) root col cell opening) &&
     Id.run (verifyCellWith (fun x ↦ pure (σ x)) root col cell' opening')
 
-/-- The batch relation accepts although at least one extended blob is not a codeword. -/
+/-- The batch relation accepts although at least one extended blob is not a codeword or the
+recomputed per-blob Merkle roots differ from the declared root list. -/
 noncomputable def membershipWin (σ : KeccakState → KeccakState) {r : ℕ}
     (out : MembershipOutput r) : Bool := by
   classical
-  exact Id.run (relationWith (fun x ↦ pure (σ x)) out.1 out.2) && decide (¬ IsCodewordBatch out.2)
+  let res := Id.run (relationWithRoots (fun x ↦ pure (σ x)) out.1 out.2)
+  exact res.1 && decide (¬ IsCodewordBatch out.2 ∨ res.2 ≠ List.ofFn out.1)
 
 noncomputable def positionBindingGame {P : ℕ} (a : Adversary P PositionOutput) : ℝ≥0∞ :=
   runAdversary a fun σ ↦ positionWin σ

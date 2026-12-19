@@ -33,8 +33,9 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
   verifications) makes at most `Q` calls to `π` and `π⁻¹` on every path.
 - `membershipSoundness` (`Statements/MembershipSoundness.lean`): non-interactive batch committed membership soundness in
   the classical random permutation model, for any batch size `r` and any adversary making at most `Q` calls to `π` and
-  `π⁻¹` on every path (the relation check itself is not charged to `Q`), with probability at most
-  `(Q + 1) / 2^230 + (r + 4) * (Q + relationCalls r)^2 / 2^256`.
+  `π⁻¹` on every path (the relation check itself is not charged to `Q`), bounding the probability that `relationWith`
+  accepts while either some blob is not a codeword or the blobs' recomputed per-blob roots differ from the declared
+  `roots`, by at most `(Q + 1) / 2^230 + (r + 4) * (Q + relationCalls r)^2 / 2^256`.
 
 ### Post-quantum security (QRPM)
 
@@ -44,9 +45,9 @@ verification is additional to `q`):
 
 - `qrpmPositionBinding`: general QRPM position-binding bound `qrpmBound T T 46` for all `P, q`, where
   `T = 24 * P * q + 138`.
-- `qrpmMembershipSoundness`: general QRPM batch committed membership soundness bound
-  `qrpmBound T ((r + 3) * T + (2^13 - 1)^2) l` for all `r, P, q`, where `l = relationCalls r` and
-  `T = 24 * P * q + 3 * l`.
+- `qrpmMembershipSoundness`: general QRPM batch committed membership soundness bound (covering both non-codeword blobs
+  and declared-root mismatch) `qrpmBound T ((r + 3) * T + (2^13 - 1)^2) l` for all `r, P, q`, where
+  `l = relationCalls r` and `T = 24 * P * q + 3 * l`.
 - `qrpmPositionBinding64`: concrete corollary giving success probability `≤ 2^-64` whenever `P * q ≤ 2^55`.
 - `qrpmMembershipSoundness64`: concrete corollary giving success probability `≤ 2^-64` whenever `P * q ≤ 2^55` and
   `r ≤ 128`.
@@ -75,10 +76,10 @@ verification is additional to `q`):
   bits) and `publicInputHashWith` are specified and KAT-tested in `Scheme/Spec.lean` / `Tests/Vectors.lean`, while the
   security games bind directly to full 32-byte blob roots (`Digest256`) and `batchCommitmentWith` / `challengesWith`.
 - **Full SNARK / EIP-8479 composition**: the theorems here cover the erasure code, per-blob Merkle commitment, and batch
-  dual membership relation directly with no proof system. Composing them into full EIP-8479 erasure code-binding
-  additionally requires:
-  1. Collision resistance of `batchCommitmentWith` (binding the batch digest to its ordered list of blob roots, including
-     the case where the guest receives a private root list of a different length);
+  dual membership relation (including same-length declared-root binding `actualRoots = List.ofFn roots`) directly with
+  no proof system. Composing them into full EIP-8479 erasure code-binding additionally requires:
+  1. Collision resistance of `batchCommitmentWith` across *different* list lengths (if the guest accepts a private blob
+     list whose length is not statically tied to the public root list);
   2. Collision resistance of `publicInputHashWith` (binding the public-input digest to `(batchCommitment, seed)`);
   3. A knowledge-sound argument of knowledge for the batch relation (as in Benedikt Wagner's
      [`fv-pq-da`](https://github.com/b-wagn/fv-pq-da)).

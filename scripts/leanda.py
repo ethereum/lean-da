@@ -123,7 +123,13 @@ def _check_symbol(sym: tuple[int, int]) -> tuple[int, int]:
     if not (isinstance(sym, tuple) and len(sym) == 2):
         raise ValueError(f"expected 2-tuple symbol, got {sym!r}")
     a0, a1 = sym
-    if not (isinstance(a0, int) and isinstance(a1, int) and 0 <= a0 <= MASK64 and 0 <= a1 <= MASK64):
+    if (
+        isinstance(a0, bool)
+        or isinstance(a1, bool)
+        or not isinstance(a0, int)
+        or not isinstance(a1, int)
+        or not (0 <= a0 <= MASK64 and 0 <= a1 <= MASK64)
+    ):
         raise ValueError(f"non-canonical GF(2^64) limb in symbol {sym!r}")
     return (a0, a1)
 
@@ -313,14 +319,18 @@ def compute_root_from_path(cell_bytes: bytes, col: int, path: Sequence[bytes]) -
 
 def verify_cell(commitment: bytes, col: int, cell_bytes: bytes, path: Sequence[bytes]) -> bool:
     if (
-        len(commitment) != S.DIGEST_BYTES
+        not isinstance(commitment, (bytes, bytearray))
+        or not isinstance(cell_bytes, (bytes, bytearray))
+        or isinstance(col, bool)
+        or not isinstance(col, int)
+        or len(commitment) != S.DIGEST_BYTES
         or len(cell_bytes) != S.CELL_BYTES
         or len(path) != S.MERKLE_DEPTH
         or not (0 <= col < S.CELLS_PER_ROW)
-        or any(len(sib) != S.DIGEST_BYTES for sib in path)
+        or any(not isinstance(sib, (bytes, bytearray)) or len(sib) != S.DIGEST_BYTES for sib in path)
     ):
         return False
-    return compute_root_from_path(cell_bytes, col, path) == commitment
+    return compute_root_from_path(bytes(cell_bytes), col, [bytes(s) for s in path]) == bytes(commitment)
 
 
 def encode_blob_commitments(roots: Sequence[bytes]) -> bytes:
@@ -504,6 +514,11 @@ def self_test() -> None:
     bad_limb_cw0 = list(cw0)
     bad_limb_cw0[0] = (1 << 64, 0)
     _require(not run_guest([root0], [bad_limb_cw0]), "non-canonical limb accepted")
+    bool_limb_cw0 = list(cw0)
+    bool_limb_cw0[0] = (True, 0)  # type: ignore[assignment]
+    _require(not run_guest([root0], [bool_limb_cw0]), "bool limb accepted")
+    _require(not verify_cell("not-bytes", 0, cells0[0], path), "non-bytes commitment accepted")  # type: ignore[arg-type]
+    _require(not verify_cell(root0, 0, "not-bytes", path), "non-bytes cell accepted")  # type: ignore[arg-type]
 
     # 5. Domain separation check
     _require(compute_blob_batch_commitment([root0]) != compute_leanda_challenge_seed([root0]), "domain collision")

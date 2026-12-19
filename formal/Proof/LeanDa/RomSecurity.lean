@@ -209,13 +209,14 @@ def batchCommitmentH (roots : List DigestBytes) : m DigestBytes :=
 def challengeSeedH (roots : List DigestBytes) : m DigestBytes :=
   H (challengeDomain ++ encodeRootsBytes roots)
 
-def relationH {r : ℕ} (roots : Fin r → DigestBytes) (blobs : Fin r → Row) : m Bool := do
+def relationH {r : ℕ} (roots : Fin r → DigestBytes) (blobs : Fin r → Row) :
+    m (Bool × List DigestBytes) := do
   let expectedBatch ← batchCommitmentH H (List.ofFn roots)
   let seed ← challengeSeedH H (List.ofFn roots)
   let actualRoots ← mapFinM fun i ↦ blobRootH H (blobs i)
   let actualBatch ← batchCommitmentH H actualRoots
   let c := challengesOfSeed (digestOfBytes seed)
-  pure (decide (actualBatch = expectedBatch) && batchMembershipCheck c.1 c.2 blobs)
+  pure (decide (actualBatch = expectedBatch) && batchMembershipCheck c.1 c.2 blobs, actualRoots)
 
 end WithHash
 
@@ -1499,9 +1500,9 @@ at most `Q` random-oracle queries to `H`, producing `(roots, blobs)` with a non-
 passing `relationH` succeeds with probability at most
 `(r + 3) * (Q + 255 * r + 3)^2 / 2^256 + (Q + 1) * (2^13 - 1)^2 / 2^256`. -/
 def memPostH {r : ℕ} (out : (Fin r → DigestBytes) × (Fin r → Row)) :
-    OracleComp RomSpec (Bool × (Fin r → Row)) := do
-  let accepted ← relationH hRom out.1 out.2
-  pure (accepted, out.2)
+    OracleComp RomSpec (leanDA.Model.MembershipResult r) := do
+  let res ← relationH hRom out.1 out.2
+  pure ⟨res.1, decide (res.2 = List.ofFn out.1), out.2⟩
 
 private theorem prEvent_badChal_le (badRow : Row) (hbadNc : ¬ IsCodeword badRow) :
     Pr{let d ← ($ᵗ DigestBytes : ProbComp DigestBytes)}[
@@ -1529,15 +1530,16 @@ private theorem prEvent_badChal_le (badRow : Row) (hbadNc : ¬ IsCodeword badRow
 theorem membershipSoundness_rom (r : ℕ)
     (A : OracleComp RomSpec ((Fin r → DigestBytes) × (Fin r → Row)))
     (Q : ℕ) (hQ : QueryCostAtMost A romHashWeight Q) :
-    Pr{let out ← romRun (A >>= memPostH)}[out.1 = true ∧ ¬ IsCodewordBatch out.2] ≤
+    Pr{let out ← romRun (A >>= memPostH)}[
+        out.accepted = true ∧ (¬ IsCodewordBatch out.blobs ∨ out.rootsMatch = false)] ≤
       ((r + 3 : ℕ) : ℝ≥0∞) * ((Q + relationHashCalls r : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 256 +
         ((Q + 1 : ℕ) : ℝ≥0∞) * (((2 ^ 13 - 1 : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 256) := by
   rw [← map_fst_run_trackMemImpl r, prEvent_map]
   set K : ℕ := Q + relationHashCalls r
   -- Step 1: deterministic implication `win → z.2.bad = true`
   have himp : ∀ z ∈ support ((simulateQ (trackMemImpl r) (A >>= memPostH)).run TrackState.init),
-      (z.1.1 = true ∧ ¬ IsCodewordBatch z.1.2) → z.2.bad = true := by
-    intro z hz ⟨hacc, hnc⟩
+      (z.1.accepted = true ∧ (¬ IsCodewordBatch z.1.blobs ∨ z.1.rootsMatch = false)) → z.2.bad = true := by
+    intro z hz ⟨hacc, hbad⟩
     by_contra hnb
     have hnb' : z.2.bad = false := Bool.eq_false_iff.mpr hnb
     have hgood : LogGoodMem r z.2.log :=
@@ -1550,14 +1552,19 @@ theorem membershipSoundness_rom (r : ℕ)
     simp only [relationH, batchCommitmentH, challengeSeedH, simulateQ_bind, simulateQ_pure,
       StateT.run_bind, StateT.run_pure, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hwAcc
     obtain ⟨wExp, hwExp, wSeed, hwSeed, wRoots, hwRoots, wAct, hwAct, haccEq⟩ := hwAcc
-    rcases z with ⟨⟨z1, z2⟩, zs⟩
-    rcases Prod.mk.inj hzeq with ⟨hz12, hzs⟩
-    rcases Prod.mk.inj hz12 with ⟨hz1, hz2⟩
+    rcases z with ⟨⟨zAcc, zMatch, zBlobs⟩, zs⟩
+    rcases Prod.mk.inj hzeq with ⟨hzRes, hzs⟩
     rcases Prod.mk.inj haccEq with ⟨hwAcc1, hwAcc2⟩
-    subst hzs; subst hz2
-    dsimp only at hacc hnc hgood hcoll
+    subst hzs
+    dsimp only at hacc hbad hgood hcoll
     rw [hwAcc2] at hgood hcoll
-    rw [hz1, hwAcc1] at hacc
+    have hzAcc : zAcc = wAcc.1.1 := congrArg leanDA.Model.MembershipResult.accepted hzRes
+    have hzMatch : zMatch = decide (wAcc.1.2 = List.ofFn wA.1.1) :=
+      congrArg leanDA.Model.MembershipResult.rootsMatch hzRes
+    have hzBlobs : zBlobs = wA.1.2 := congrArg leanDA.Model.MembershipResult.blobs hzRes
+    subst hzBlobs
+    rw [hzAcc, hwAcc1] at hacc
+    rw [hzMatch, hwAcc1] at hbad
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hacc
     obtain ⟨hbatchEq, hmemCheck⟩ := hacc
     have hgrowExp := logExtends_trans
@@ -1578,6 +1585,9 @@ theorem membershipSoundness_rom (r : ℕ)
     rw [hbatchEq] at hmAct
     have hrootsEq : wRoots.1 = List.ofFn wA.1.1 :=
       encodeRootsBytes_injective (List.append_cancel_left (log_no_collision hcoll hmAct hmExp))
+    rcases hbad with hnc | hnm
+    swap
+    · simp [hrootsEq] at hnm
     obtain ⟨hlenRoots, hsubtrees⟩ := mapFinM_blobRootH_records r wA.1.2 wSeed.2 wRoots hwRoots
     set qChal := challengeDomain ++ encodeRootsBytes (List.ofFn wA.1.1)
     obtain ⟨pre, suf, hsplit⟩ := List.append_of_mem hmSeed

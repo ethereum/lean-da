@@ -153,13 +153,14 @@ def batchCommitmentH (roots : List DigestBytes) : m DigestBytes :=
 def challengeSeedH (roots : List DigestBytes) : m DigestBytes :=
   H (challengeDomain ++ encodeRootsBytes roots)
 
-def relationH {r : ℕ} (roots : Fin r → DigestBytes) (blobs : Fin r → Row) : m Bool := do
+def relationH {r : ℕ} (roots : Fin r → DigestBytes) (blobs : Fin r → Row) :
+    m (Bool × List DigestBytes) := do
   let expectedBatch ← batchCommitmentH H (List.ofFn roots)
   let seed ← challengeSeedH H (List.ofFn roots)
   let actualRoots ← mapFinM fun i ↦ blobRootH H (blobs i)
   let actualBatch ← batchCommitmentH H actualRoots
   let c := challengesOfSeed (digestOfBytes seed)
-  pure (decide (actualBatch = expectedBatch) && batchMembershipCheck c.1 c.2 blobs)
+  pure (decide (actualBatch = expectedBatch) && batchMembershipCheck c.1 c.2 blobs, actualRoots)
 
 end WithHash
 

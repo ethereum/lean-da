@@ -46,13 +46,20 @@ def positionBindingGame (adversary : PositionBindingAdversary) :
 abbrev MembershipAdversary (r : ℕ) :=
   OracleComp RandomPermutationOracles ((Fin r → Digest256) × (Fin r → Row))
 
-/-- The non-interactive committed membership game: run the adversary and check EIP-8479's batch
-relation (`relationWith`). -/
+/-- Outcome of `membershipGame`: whether EIP-8479's batch relation accepted, whether the blobs'
+actual per-blob Merkle roots equal the declared `roots`, and the submitted blobs. -/
+structure MembershipResult (r : ℕ) where
+  accepted : Bool
+  rootsMatch : Bool
+  blobs : Fin r → Row
+
+/-- The non-interactive committed membership game: run the adversary, check EIP-8479's batch
+relation (`relationWithRoots`), and record whether the recomputed blob roots match `roots`. -/
 def membershipGame (r : ℕ) (adversary : MembershipAdversary r) :
-    OracleComp RandomPermutationOracles (Bool × (Fin r → Row)) := do
+    OracleComp RandomPermutationOracles (MembershipResult r) := do
   let (roots, blobs) ← adversary
-  let accepted ← relationWith queryPermutation roots blobs
-  pure (accepted, blobs)
+  let res ← relationWithRoots queryPermutation roots blobs
+  pure ⟨res.1, decide (res.2 = List.ofFn roots), blobs⟩
 
 /-- **Completeness, for every function `π`**:
 1. Every column opening of a blob's Merkle commitment verifies;
@@ -79,13 +86,14 @@ def PositionBinding (bound : ℕ → ℝ≥0∞) : Prop :=
 
 /-- **Batch committed membership soundness in the random permutation model**: for any batch size
 `r` and every adversary making at most `Q` calls of `π` and `π⁻¹` on every path (the relation check
-itself is not charged), producing declared roots and a batch containing a non-codeword blob that
-satisfies `relationWith` succeeds with probability at most `bound r Q`. -/
+itself is not charged), producing declared roots and a batch that satisfies `relationWith` while
+either containing a non-codeword blob or failing to match the declared per-blob roots succeeds with
+probability at most `bound r Q`. -/
 def MembershipSound (bound : ℕ → ℕ → ℝ≥0∞) : Prop :=
   ∀ (r : ℕ) (adversary : MembershipAdversary r) (Q : ℕ),
     QueryCostAtMost adversary permutationCallCost Q →
       Pr{let out ← runWithRandomPermutation (membershipGame r adversary)}[
-          out.1 = true ∧ ¬ IsCodewordBatch out.2] ≤ bound r Q
+          out.accepted = true ∧ (¬ IsCodewordBatch out.blobs ∨ out.rootsMatch = false)] ≤ bound r Q
 
 end leanDA.Model
 

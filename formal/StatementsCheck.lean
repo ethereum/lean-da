@@ -226,11 +226,266 @@ $ᵗ Equiv.Perm leanDA.Model.KeccakState
 #print leanDA.Model.uniformPermutation
 
 /--
+info: def leanDA.Model.forwardLookup : {S : Type} → [DecidableEq S] → leanDA.Model.PermutationEdges S → S → Option S :=
+fun {S} [DecidableEq S] x x_1 => List.brecOn (motive := fun x => S → Option S) x leanDA.Model.forwardLookup._f x_1
+-/
+#guard_msgs (whitespace := lax) in
+#print leanDA.Model.forwardLookup
+
+/--
+info: def leanDA.Model.inverseLookup : {S : Type} → [DecidableEq S] → leanDA.Model.PermutationEdges S → S → Option S :=
+fun {S} [DecidableEq S] x x_1 => List.brecOn (motive := fun x => S → Option S) x leanDA.Model.inverseLookup._f x_1
+-/
+#guard_msgs (whitespace := lax) in
+#print leanDA.Model.inverseLookup
+
+/--
+info: def leanDA.Model.uniformAvoiding : {S : Type} →
+  [DecidableEq S] → [Fintype S] → [SampleableType S] → List S → ProbComp S :=
+fun {S} [DecidableEq S] [Fintype S] [SampleableType S] excludedPoints =>
+  if h : ∃ y, y ∉ excludedPoints then Subtype.val <$> ($ᵗ { y // y ∉ excludedPoints }) else $ᵗ S
+-/
+#guard_msgs (whitespace := lax) in
+#print leanDA.Model.uniformAvoiding
+
+/--
+info: def leanDA.Model.lazyRandomPermutation : {S : Type} →
+  [DecidableEq S] →
+    [Fintype S] →
+      [SampleableType S] →
+        QueryImpl (leanDA.Model.permutationOracleSpec S) (StateT (leanDA.Model.PermutationEdges S) ProbComp) :=
+fun {S} [DecidableEq S] [Fintype S] [SampleableType S] x =>
+  match x with
+  | leanDA.Model.PermutationQuery.forward x =>
+    StateT.mk fun E =>
+      match leanDA.Model.forwardLookup E x with
+      | some y => pure (y, E)
+      | none => (fun y => (y, (x, y) :: E)) <$> leanDA.Model.uniformAvoiding (List.map Prod.snd E)
+  | leanDA.Model.PermutationQuery.inverse y =>
+    StateT.mk fun E =>
+      match leanDA.Model.inverseLookup E y with
+      | some x => pure (x, E)
+      | none => (fun x => (x, (x, y) :: E)) <$> leanDA.Model.uniformAvoiding (List.map Prod.fst E)
+-/
+#guard_msgs (whitespace := lax) in
+#print leanDA.Model.lazyRandomPermutation
+
+/-! ## The scheme (`Scheme/Spec.lean` and `Scheme/Keccak.lean`) -/
+
+/--
+info: def LeanDa.IsCodeword : LeanDa.Row → Prop :=
+fun row => ∃ p, row = LeanDa.encodeRow p
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.IsCodeword
+
+/--
 info: def LeanDa.IsCodewordBatch : {r : ℕ} → (Fin r → LeanDa.Row) → Prop :=
 fun {r} blobs => ∀ (i : Fin r), LeanDa.IsCodeword (blobs i)
 -/
 #guard_msgs (whitespace := lax) in
 #print LeanDa.IsCodewordBatch
+
+/--
+info: def LeanDa.encodeRow : LeanDa.Payload → LeanDa.Row :=
+fun p b => (List.ofFn fun a => LeanVM.Parameters.F.smulK (LeanDa.lagrangeBasis a (LeanDa.point ↑b)) (p a)).sum
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.encodeRow
+
+/--
+info: def LeanDa.rowCell : LeanDa.Row → Fin LeanDa.cellsPerRow → LeanDa.Cell :=
+fun row j s => row ⟨LeanDa.cellSymbols * ↑j + ↑s, ⋯⟩
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.rowCell
+
+/--
+info: def LeanDa.encodeBlobCommitments : List LeanVM.Protocol.Digest256 → List UInt8 :=
+fun roots =>
+  LeanVM.Protocol.KeccakHash.wordBytes (UInt64.ofNat roots.length) ++
+    List.flatMap LeanVM.Protocol.KeccakHash.digestBytes roots
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.encodeBlobCommitments
+
+/--
+info: def LeanDa.blobCommitmentToVersionedHash : LeanVM.Protocol.Digest256 → List UInt8 :=
+fun commitment => LeanDa.pqVersion :: (LeanVM.Protocol.KeccakHash.digestBytes commitment).tail
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.blobCommitmentToVersionedHash
+
+/--
+info: def LeanDa.challengesOfSeed : LeanVM.Protocol.Digest256 → LeanVM.Parameters.F × LeanVM.Parameters.F :=
+fun seed =>
+  ({ lo := { lane := seed[0] }, hi := { lane := seed[1] } }, { lo := { lane := seed[2] }, hi := { lane := seed[3] } })
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.challengesOfSeed
+
+/--
+info: def LeanDa.verifyCellWith : {m : Type → Type} →
+  [Monad m] →
+    (LeanVM.Semantics.KeccakState → m LeanVM.Semantics.KeccakState) →
+      LeanVM.Protocol.Digest256 → Fin LeanDa.cellsPerRow → LeanDa.Cell → LeanDa.CellOpening → m Bool :=
+fun {m} [Monad m] π commitment col cell opening =>
+  if opening.path.length ≠ LeanDa.merkleDepth then pure false
+  else do
+    let leaf ← LeanDa.cellLeafWith π cell
+    let root ← LeanDa.climbWith π leaf (↑col) opening.path
+    pure (decide (root = commitment))
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.verifyCellWith
+
+/--
+info: def LeanDa.blobRootWith : {m : Type → Type} →
+  [Monad m] →
+    (LeanVM.Semantics.KeccakState → m LeanVM.Semantics.KeccakState) → LeanDa.Row → m LeanVM.Protocol.Digest256 :=
+fun {m} [Monad m] π row => LeanDa.merkleRootWith π LeanDa.merkleDepth (LeanDa.blobLeafWith π row)
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.blobRootWith
+
+/--
+info: def LeanDa.openCellWith : {m : Type → Type} →
+  [Monad m] →
+    (LeanVM.Semantics.KeccakState → m LeanVM.Semantics.KeccakState) →
+      LeanDa.Row → Fin LeanDa.cellsPerRow → m LeanDa.CellOpening :=
+fun {m} [Monad m] π row col => do
+  let p ← LeanDa.merklePathWith π LeanDa.merkleDepth (LeanDa.blobLeafWith π row) ↑col
+  pure { path := p }
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.openCellWith
+
+/--
+info: def LeanDa.batchCommitmentWith : {m : Type → Type} →
+  [Monad m] →
+    (LeanVM.Semantics.KeccakState → m LeanVM.Semantics.KeccakState) →
+      List LeanVM.Protocol.Digest256 → m LeanVM.Protocol.Digest256 :=
+fun {m} [Monad m] π roots =>
+  LeanVM.Protocol.KeccakHash.keccak256With π (LeanDa.blobBatchDomain ++ LeanDa.encodeBlobCommitments roots)
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.batchCommitmentWith
+
+/--
+info: def LeanDa.challengeSeedWith : {m : Type → Type} →
+  [Monad m] →
+    (LeanVM.Semantics.KeccakState → m LeanVM.Semantics.KeccakState) →
+      List LeanVM.Protocol.Digest256 → m LeanVM.Protocol.Digest256 :=
+fun {m} [Monad m] π roots =>
+  LeanVM.Protocol.KeccakHash.keccak256With π (LeanDa.challengeDomain ++ LeanDa.encodeBlobCommitments roots)
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.challengeSeedWith
+
+/--
+info: def LeanDa.challengesWith : {m : Type → Type} →
+  [Monad m] →
+    (LeanVM.Semantics.KeccakState → m LeanVM.Semantics.KeccakState) →
+      List LeanVM.Protocol.Digest256 → m (LeanVM.Parameters.F × LeanVM.Parameters.F) :=
+fun {m} [Monad m] π roots => do
+  let seed ← LeanDa.challengeSeedWith π roots
+  pure (LeanDa.challengesOfSeed seed)
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.challengesWith
+
+/--
+info: def LeanDa.publicInputHashWith : {m : Type → Type} →
+  [Monad m] →
+    (LeanVM.Semantics.KeccakState → m LeanVM.Semantics.KeccakState) →
+      List LeanVM.Protocol.Digest256 → m LeanVM.Protocol.Digest256 :=
+fun {m} [Monad m] π roots => do
+  let batchCom ← LeanDa.batchCommitmentWith π roots
+  let seed ← LeanDa.challengeSeedWith π roots
+  LeanVM.Protocol.KeccakHash.keccak256With π
+      (LeanDa.publicInputDomain ++ LeanVM.Protocol.KeccakHash.digestBytes batchCom ++
+        LeanVM.Protocol.KeccakHash.digestBytes seed)
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.publicInputHashWith
+
+/--
+info: def LeanDa.dualCodewordAt : LeanVM.Parameters.F → Fin (2 ^ LeanDa.logM) → LeanVM.Parameters.F :=
+fun z b =>
+  (List.ofFn fun j =>
+      1 + z ^ 2 ^ ↑j * LeanVM.Parameters.ofK (LeanDa.normalizedSubspacePolynomial j (LeanDa.point ↑b))).prod
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.dualCodewordAt
+
+/--
+info: def LeanDa.rowMembershipCheck : LeanVM.Parameters.F → LeanDa.Row → Bool :=
+fun z row => decide (LeanDa.innerProduct (LeanDa.dualCodewordAt z) row = 0)
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.rowMembershipCheck
+
+/--
+info: def LeanDa.batchMembershipCheck : {r : ℕ} → LeanVM.Parameters.F → LeanVM.Parameters.F → (Fin r → LeanDa.Row) → Bool :=
+fun {r} z₀ z₁ blobs =>
+  decide (∀ (i : Fin r), LeanDa.rowMembershipCheck z₀ (blobs i) = true ∧ LeanDa.rowMembershipCheck z₁ (blobs i) = true)
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.batchMembershipCheck
+
+/--
+info: def LeanDa.relationWithRoots : {m : Type → Type} →
+  [Monad m] →
+    (LeanVM.Semantics.KeccakState → m LeanVM.Semantics.KeccakState) →
+      {r : ℕ} →
+        (Fin r → LeanVM.Protocol.Digest256) → (Fin r → LeanDa.Row) → m (Bool × List LeanVM.Protocol.Digest256) :=
+fun {m} [Monad m] π {r} roots blobs => do
+  let expectedBatch ← LeanDa.batchCommitmentWith π (List.ofFn roots)
+  let __x ← LeanDa.challengesWith π (List.ofFn roots)
+  match __x with
+    | (z₀, z₁) => do
+      let actualRoots ← LeanDa.mapFinM fun i => LeanDa.blobRootWith π (blobs i)
+      let actualBatch ← LeanDa.batchCommitmentWith π actualRoots
+      pure (decide (actualBatch = expectedBatch) && LeanDa.batchMembershipCheck z₀ z₁ blobs, actualRoots)
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.relationWithRoots
+
+/--
+info: def LeanDa.relationWith : {m : Type → Type} →
+  [Monad m] →
+    (LeanVM.Semantics.KeccakState → m LeanVM.Semantics.KeccakState) →
+      {r : ℕ} → (Fin r → LeanVM.Protocol.Digest256) → (Fin r → LeanDa.Row) → m Bool :=
+fun {m} [Monad m] π {r} roots blobs => do
+  let res ← LeanDa.relationWithRoots π roots blobs
+  pure res.1
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.relationWith
+
+/--
+info: def LeanVM.Protocol.KeccakHash.padBlock : List UInt8 → List UInt8 :=
+fun remainingBytes =>
+  ((remainingBytes ++ List.replicate (LeanVM.Protocol.KeccakHash.rate - remainingBytes.length) 0).modify
+        remainingBytes.length fun x => x ^^^ LeanVM.Protocol.KeccakHash.padFirst).modify
+    (LeanVM.Protocol.KeccakHash.rate - 1) fun x => x ^^^ LeanVM.Protocol.KeccakHash.padLast
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanVM.Protocol.KeccakHash.padBlock
+
+/--
+info: def LeanVM.Protocol.KeccakHash.keccak256With : {m : Type → Type} →
+  [Monad m] →
+    (LeanVM.Semantics.KeccakState → m LeanVM.Semantics.KeccakState) → List UInt8 → m LeanVM.Protocol.Digest256 :=
+fun {m} [Monad m] π data => do
+  let state ←
+    LeanVM.Protocol.KeccakHash.absorbWith π (data.length / LeanVM.Protocol.KeccakHash.rate) (Vector.replicate 25 0) data
+  pure
+      #v[LeanVM.Semantics.Keccak.lane state 0, LeanVM.Semantics.Keccak.lane state 1,
+        LeanVM.Semantics.Keccak.lane state 2, LeanVM.Semantics.Keccak.lane state 3]
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanVM.Protocol.KeccakHash.keccak256With
 
 /--
 info: def leanDA.Model.withQueryCost : {ι : Type} →
@@ -353,14 +608,29 @@ fun adversary => do
 #print leanDA.Model.positionBindingGame
 
 /--
+info: structure leanDA.Model.MembershipResult (r : ℕ) : Type
+number of parameters: 1
+fields:
+  leanDA.Model.MembershipResult.accepted : Bool
+  leanDA.Model.MembershipResult.rootsMatch : Bool
+  leanDA.Model.MembershipResult.blobs : Fin r → LeanDa.Row
+constructor:
+  leanDA.Model.MembershipResult.mk {r : ℕ} (accepted rootsMatch : Bool) (blobs : Fin r → LeanDa.Row) :
+    leanDA.Model.MembershipResult r
+-/
+#guard_msgs (whitespace := lax) in
+#print leanDA.Model.MembershipResult
+
+/--
 info: def leanDA.Model.membershipGame : (r : ℕ) →
-  leanDA.Model.MembershipAdversary r → OracleComp leanDA.Model.RandomPermutationOracles (Bool × (Fin r → LeanDa.Row)) :=
+  leanDA.Model.MembershipAdversary r →
+    OracleComp leanDA.Model.RandomPermutationOracles (leanDA.Model.MembershipResult r) :=
 fun r adversary => do
   let __x ← adversary
   match __x with
     | (roots, blobs) => do
-      let accepted ← LeanDa.relationWith leanDA.Model.queryPermutation roots blobs
-      pure (accepted, blobs)
+      let res ← LeanDa.relationWithRoots leanDA.Model.queryPermutation roots blobs
+      pure { accepted := res.1, rootsMatch := decide (res.2 = List.ofFn roots), blobs := blobs }
 -/
 #guard_msgs (whitespace := lax) in
 #print leanDA.Model.membershipGame
@@ -397,7 +667,8 @@ fun bound =>
     leanDA.Model.QueryCostAtMost adversary leanDA.Model.permutationCallCost Q →
       Pr{let out ←
               leanDA.Model.runWithRandomPermutation
-                (leanDA.Model.membershipGame r adversary)}[out.1 = true ∧ ¬LeanDa.IsCodewordBatch out.2] ≤
+                  (leanDA.Model.membershipGame r
+                    adversary)}[out.accepted = true ∧ (¬LeanDa.IsCodewordBatch out.blobs ∨ out.rootsMatch = false)] ≤
         bound r Q
 -/
 #guard_msgs (whitespace := lax) in
@@ -504,7 +775,9 @@ fun σ out =>
 /--
 info: def leanDA.Model.Quantum.membershipWin : (leanDA.Model.KeccakState → leanDA.Model.KeccakState) →
   {r : ℕ} → leanDA.Model.Quantum.MembershipOutput r → Bool :=
-fun σ {r} out => (LeanDa.relationWith (fun x => pure (σ x)) out.1 out.2).run && decide ¬LeanDa.IsCodewordBatch out.2
+fun σ {r} out =>
+  have res := (LeanDa.relationWithRoots (fun x => pure (σ x)) out.1 out.2).run;
+  res.1 && decide (¬LeanDa.IsCodewordBatch out.2 ∨ res.2 ≠ List.ofFn out.1)
 -/
 #guard_msgs (whitespace := lax) in
 #print leanDA.Model.Quantum.membershipWin

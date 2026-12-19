@@ -140,12 +140,13 @@ private theorem expandH_challengeSeedH (roots : List Digest256) :
 
 private theorem expandH_relationH {r : ℕ} (roots : Fin r → Digest256) (blobs : Fin r → Row) :
     simulateQ expandH (relationH hRom (fun i ↦ (roots i).toBytes) blobs) =
-      relationWith queryPermutation roots blobs := by
+      (fun res : Bool × List Digest256 ↦ (res.1, res.2.map Digest256.toBytes)) <$>
+        relationWithRoots queryPermutation roots blobs := by
   have hofFn : (List.ofFn fun i : Fin r ↦ (roots i).toBytes) = (List.ofFn roots).map Digest256.toBytes := by
     simp [List.map_ofFn, Function.comp_def]
-  simp only [relationH, relationWith, challengesWith, hofFn, simulateQ_bind, simulateQ_pure,
+  simp only [relationH, relationWithRoots, challengesWith, hofFn, simulateQ_bind, simulateQ_pure,
     expandH_batchCommitmentH, expandH_challengeSeedH, expandH_mapFinM_blobRootH, bind_map_left,
-    bind_assoc, pure_bind]
+    map_bind, map_pure, bind_assoc, pure_bind]
   refine bind_congr fun expBatch ↦ bind_congr fun seed ↦ bind_congr fun actRoots ↦ ?_
   refine bind_congr fun actBatch ↦ ?_
   have hinj : (actBatch.toBytes = expBatch.toBytes) ↔ (actBatch = expBatch) := toBytes_injective.eq_iff
@@ -346,13 +347,19 @@ theorem leanDa_membershipSoundness :
   let mapOut : ((Fin r → Digest256) × (Fin r → Row)) → ((Fin r → DigestBytes) × (Fin r → Row)) :=
     fun (roots, blobs) ↦ (fun i ↦ (roots i).toBytes, blobs)
   let A_H : OracleComp KSpecH _ := mapOut <$> simulateQ embed adversary
-  let G_H : OracleComp KSpecH (Bool × (Fin r → Row)) :=
+  let G_H : OracleComp KSpecH (MembershipResult r) :=
     A_H >>= fun out ↦ simulateQ hToK (memPostH out)
   have hexp : simulateQ expand G_H = membershipGame r adversary := by
     simp only [G_H, A_H, simulateQ_bind, simulateQ_expand_embed, bind_map_left,
       simulateQ_expand_hToK, memPostH, membershipGame, mapOut]
     refine bind_congr fun ⟨roots, blobs⟩ ↦ ?_
-    simp only [simulateQ_pure, expandH_relationH]
+    simp only [simulateQ_pure, expandH_relationH, bind_map_left]
+    refine bind_congr fun res ↦ ?_
+    have hofFn : (List.ofFn fun i : Fin r ↦ (roots i).toBytes) = (List.ofFn roots).map Digest256.toBytes := by
+      simp [List.map_ofFn, Function.comp_def]
+    have hinj : (res.2.map Digest256.toBytes = (List.ofFn roots).map Digest256.toBytes) ↔
+        (res.2 = List.ofFn roots) := (List.map_injective_iff.mpr toBytes_injective).eq_iff
+    simp only [hofFn, hinj]
   -- Bound `A_H` in `permCallsH` by `Q`
   have hA_H : QueryCostAtMost A_H permCallsH Q := by
     refine (isWeightBound_expand_iff A_H Q).mp ?_
@@ -402,7 +409,7 @@ theorem leanDa_membershipSoundness :
     exact runK_relabel G_H
   rw [hdist.prEvent_eq]
   have htr := (keccak256_transfer (pure ()) (fun _ ↦ A_B) (fun _ ↦ memPostH)
-    (Q + relationCalls r) hG_B (fun out ↦ out.1 = true ∧ ¬ IsCodewordBatch out.2)).1
+    (Q + relationCalls r) hG_B (fun out ↦ out.accepted = true ∧ (¬ IsCodewordBatch out.blobs ∨ out.rootsMatch = false))).1
   have hrom := membershipSoundness_rom r (advS keccakPadding KState.zero A_B) Q
     (isWeightBound_advS A_B Q hA_B)
   simp only [pure_bind] at htr
@@ -432,9 +439,9 @@ theorem leanDa_membershipSoundness :
   let G_real := realGame keccakPadding KState.zero
     (rpmGame (E := KRest) (C := KCap) (pure ()) (fun _ ↦ A_B) (fun _ ↦ memPostH))
   calc Pr{let a ← G_real}[
-        a.1 = true ∧ ¬ IsCodewordBatch a.2]
+        a.accepted = true ∧ (¬ IsCodewordBatch a.blobs ∨ a.rootsMatch = false)]
       ≤ Pr{let a ← romRun (advS keccakPadding KState.zero A_B >>= memPostH)}[
-          a.1 = true ∧ ¬ IsCodewordBatch a.2] +
+          a.accepted = true ∧ (¬ IsCodewordBatch a.blobs ∨ a.rootsMatch = false)] +
           (((Q + relationCalls r : ℕ) : ℝ≥0∞) ^ 2) / 2 ^ 509 := htr
     _ ≤ (((r + 3 : ℕ) : ℝ≥0∞) * ((Q + relationHashCalls r : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 256 +
           ((Q + 1 : ℕ) : ℝ≥0∞) * (((2 ^ 13 - 1 : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 256)) +

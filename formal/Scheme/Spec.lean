@@ -279,6 +279,16 @@ def mapFinM {m : Type → Type} [Monad m] {α : Type} : {r : Nat} → (Fin r →
     let tl ← mapFinM fun i : Fin r ↦ f i.succ
     pure (hd :: tl)
 
+/-- Runs EIP-8479's batch relation (`run_guest`), returning `(accepted, actualRoots)` where
+`actualRoots` are the per-blob Merkle roots computed from `blobs`. -/
+def relationWithRoots {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
+    {r : Nat} (roots : Fin r → Digest256) (blobs : Fin r → Row) : m (Bool × List Digest256) := do
+  let expectedBatch ← batchCommitmentWith π (List.ofFn roots)
+  let (z₀, z₁) ← challengesWith π (List.ofFn roots)
+  let actualRoots ← mapFinM fun i ↦ blobRootWith π (blobs i)
+  let actualBatch ← batchCommitmentWith π actualRoots
+  pure (decide (actualBatch = expectedBatch) && batchMembershipCheck z₀ z₁ blobs, actualRoots)
+
 /-- **EIP-8479 LeanDA batch relation** over a permutation `π`:
 given declared per-blob commitments `roots` and private extended blobs `blobs`, the host derives
 `expectedBatch = batchCommitment(roots)` and `(z₀, z₁) = challenges(roots)`, and the guest
@@ -286,11 +296,8 @@ recomputes every blob's Merkle root, checks `batchCommitment(actualRoots) == exp
 checks both Reed–Solomon membership relations `z₀` and `z₁` independently for every blob. -/
 def relationWith {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
     {r : Nat} (roots : Fin r → Digest256) (blobs : Fin r → Row) : m Bool := do
-  let expectedBatch ← batchCommitmentWith π (List.ofFn roots)
-  let (z₀, z₁) ← challengesWith π (List.ofFn roots)
-  let actualRoots ← mapFinM fun i ↦ blobRootWith π (blobs i)
-  let actualBatch ← batchCommitmentWith π actualRoots
-  pure (decide (actualBatch = expectedBatch) && batchMembershipCheck z₀ z₁ blobs)
+  let res ← relationWithRoots π roots blobs
+  pure res.1
 
 /-! ## Pure deployed helpers (over Keccak-f[1600] or any fixed `π`) -/
 

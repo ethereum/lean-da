@@ -97,6 +97,22 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 #guard_msgs (whitespace := lax) in
 #print axioms LeanDa.batchMembershipCheck
 
+/-- info: 'LeanDa.blobCommitmentToVersionedHash' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms LeanDa.blobCommitmentToVersionedHash
+
+/-- info: 'LeanDa.dualCodewordAt' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms LeanDa.dualCodewordAt
+
+/-- info: 'LeanDa.relationWith' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms LeanDa.relationWith
+
+/-- info: 'LeanVM.Protocol.KeccakHash.keccak256' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms LeanVM.Protocol.KeccakHash.keccak256
+
 open Lean in
 run_cmd do
   let env ← getEnv

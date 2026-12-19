@@ -176,7 +176,8 @@ private theorem mapFinM_blobRootWith_length {r : ℕ} (blobs : Fin r → Row) (x
 private theorem relationWith_cost (r : ℕ) (roots : Fin r → Digest256) (blobs : Fin r → Row) :
     QueryCostAtMost (relationWith queryPermutation roots blobs) permutationCallCost
       (relationCalls r) := by
-  unfold relationWith
+  unfold relationWith relationWithRoots
+  simp only [bind_assoc, pure_bind]
   have h1 := batchCommitmentWith_cost (List.ofFn roots)
   have h2 := challengesWith_cost (List.ofFn roots)
   rw [List.length_ofFn] at h1 h2
