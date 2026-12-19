@@ -1,0 +1,10 @@
+LeanDA security in Lean 4 (EIP-8479)
+
+The erasure code commitment game structure (position binding and committed membership soundness)
+draws on Benedikt Wagner's formalization in https://github.com/b-wagn/fv-pq-da (commit
+4475179c19296acf3469d7d552a3186ad1feda74, Apache License, Version 2.0; see LICENSE-APACHE).
+
+The EIP-8479 specification (formal/Scheme/), classical and quantum random-permutation model games
+(formal/Model/), headline theorems (formal/Statements/), and RPM/QRPM proofs (formal/Proof/LeanDa/,
+formal/Proof/Common/, and formal/Proof/Quantum/) build on leanEthereum/leanVM and the
+compressed-oracle QRPM sponge framework of ethereum/lean-sphincs.

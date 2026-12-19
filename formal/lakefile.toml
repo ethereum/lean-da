@@ -1,0 +1,53 @@
+name = "leanda"
+version = "0.1.0"
+defaultTargets = ["leanDA", "Checks", "Tests"]
+
+[[require]]
+name = "VCVio"
+git = "https://github.com/Verified-zkEVM/VCVio.git"
+rev = "de1c84d6a948a3f7f6b379d94dd4358904188b34"
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.36.0"
+
+[[require]]
+name = "CompPoly"
+git = "https://github.com/Verified-zkEVM/CompPoly"
+rev = "afb9b1363984a70f10e24bd597f6ff40ebc8afbb"
+
+[[require]]
+name = "PolyFun"
+git = "https://github.com/Verified-zkEVM/PolyFun"
+rev = "7f64d8b21a0e52d5f84b1a9477e9e65e44edf429"
+
+# `leanDA.lean` imports every module; `AxiomsCheck.lean` checks their axioms and
+# `StatementsCheck.lean` the headline statements, the security definitions and the scheme's parameters.
+# `Model/` (the setting), `Scheme/` (the scheme), `Statements/` (the headline theorems), `Proof/`:
+# the modules are `Model.…`, `Scheme.…`, `Statements.…` and `Proof.…`.
+[[lean_lib]]
+name = "leanDA"
+roots = ["leanDA", "Model", "Scheme", "Statements", "Proof"]
+globs = ["leanDA", "Model.+", "Scheme.+", "Statements.+", "Proof.+"]
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, weak.linter.unusedSectionVars = false, weak.linter.concreteInstances = false }
+
+# Axiom and statement checks, with warnings as errors: a `sorry` in either fails the build.
+[[lean_lib]]
+name = "Checks"
+roots = ["AxiomsCheck", "StatementsCheck"]
+leanOptions = { warningAsError = true, autoImplicit = false, relaxedAutoImplicit = false }
+
+# Known answers of LeanDA's Keccak, fields, membership challenge, and cell openings (`Tests/*.lean`, `#guard`).
+[[lean_lib]]
+name = "Tests"
+globs = ["Tests.+"]
+leanOptions = { warningAsError = true, autoImplicit = false, relaxedAutoImplicit = false, pp.unicode.fun = true }
+
+# Comparator challenge module (excluded from `defaultTargets` and `AxiomsCheck` because it states the
+# headline theorems with `sorry` proofs). Run `lake comparator` from `formal/`.
+[[lean_lib]]
+name = "Challenge"
+roots = ["Challenge"]
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false }
