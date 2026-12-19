@@ -8,7 +8,7 @@ public import Proof.LeanDa.ReedSolomon
 Proves:
 - `encodeRow_systematic`: the first `2^13` symbols (first 64 cells) of `encodeRow p` equal `p`;
 - `encodeRow_unique_of_symbols`: any `2^13` of the `2^14` codeword symbols uniquely determine `p`;
-- `encodeRow_unique_of_cells`: any `64` of the `128` PeerDAS cells uniquely determine `p`.
+- `encodeRow_unique_of_cells`: any `64` of the `128` cells uniquely determine `p`.
 -/
 
 open Polynomial

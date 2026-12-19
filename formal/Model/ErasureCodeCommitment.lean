@@ -26,7 +26,7 @@ and `1` challenge seed). -/
 def relationCalls (r : ℕ) : ℕ :=
   2175 * r + 3 * ((32 * r + 12) / 136 + 1)
 
-/-- A position-binding adversary outputs a per-blob commitment, a PeerDAS column index, and two
+/-- A position-binding adversary outputs a per-blob commitment, a cell index, and two
 cells with 7-sibling Merkle openings. -/
 abbrev PositionBindingAdversary :=
   OracleComp RandomPermutationOracles

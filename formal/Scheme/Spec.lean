@@ -5,14 +5,14 @@ public import Scheme.Field
 /-!
 # LeanDA Specification
 
-Normative specification of the LeanDA post-quantum PeerDAS commitment scheme:
+Normative specification of the LeanDA post-quantum erasure-code commitment scheme:
 
 * **Fields & symbols.** Base field `K = GF(2)[t] / (t^64 + t^4 + t^3 + t + 1)` and symbol/challenge
   field `F = K[Y] / (Y^2 + t*Y + 1) = GF(2^128)`. Each 16-byte symbol is an element of `F` (`lo` in
   bytes `0..7` LE, `hi` in bytes `8..15` LE).
 * **The code.** A blob payload is `2^13 = 8,192` symbols (`128 KiB`), systematically encoded at
   rate `1/2` over the additive domain `point 0 … point (2^14 - 1)` in `K` to an extended blob of
-  `2^14 = 16,384` symbols (`256 KiB`), split into `128` PeerDAS cells of `128` symbols (`2 KiB`).
+  `2^14 = 16,384` symbols (`256 KiB`), split into `128` cells of `128` symbols (`2 KiB`).
 * **Per-blob commitment & openings.** Each cell `j` is hashed with `MERKLE_LEAF_DOMAIN_V1`
   (`0x17000000`); each inner node hashes `MERKLE_NODE_DOMAIN_V1` (`0x18000000`) with its two
   32-byte children. A blob commitment is the depth-7 Merkle root (`blobRootWith`). A cell opening
@@ -52,10 +52,10 @@ abbrev logK : Nat := 13
 /-- Codeword symbols per extended blob, as a logarithm (`2^14 = 16,384` symbols = 256 KiB, rate 1/2). -/
 abbrev logM : Nat := 14
 
-/-- Symbols per PeerDAS sampling cell (`128` symbols = 2 KiB). -/
+/-- Symbols per cell (`128` symbols = 2 KiB). -/
 abbrev cellSymbols : Nat := 128
 
-/-- PeerDAS columns / cells per extended blob (`128`). -/
+/-- Cells per extended blob (`128`). -/
 abbrev cellsPerRow : Nat := 128
 
 /-- Depth of each 128-leaf blob Merkle tree (`7`). -/
@@ -93,7 +93,7 @@ abbrev Payload := Fin (2 ^ logK) → Symbol
 /-- An extended blob / codeword in domain order: `2^14` symbols (256 KiB). -/
 abbrev Row := Fin (2 ^ logM) → Symbol
 
-/-- A PeerDAS sampling cell: `128` symbols (2 KiB). -/
+/-- A cell: `128` symbols (2 KiB). -/
 abbrev Cell := Fin cellSymbols → Symbol
 
 /-- The Lagrange basis polynomial `ℓ_a` of the payload points `point 0 … point (2^13 - 1)` at `x`:

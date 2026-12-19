@@ -10,7 +10,7 @@ import Proof.LeanDa.ErasureCode
 # leanDA: erasure code properties
 
 Systematicity and 50% MDS unique recovery of LeanDA's row encoder (`LeanDa.encodeRow`), at both
-the symbol level (`2^13` of `2^14` symbols) and the PeerDAS cell level (`64` of `128` cells).
+the symbol level (`2^13` of `2^14` symbols) and the cell level (`64` of `128` cells).
 -/
 
 namespace leanDA
@@ -20,7 +20,7 @@ namespace leanDA
    original payload `p`.
 2. **Symbol-level 50% MDS unique recovery**: any `2^13` symbols of `LeanDa.encodeRow p` (out of
    `2^14`) uniquely determine `p`.
-3. **Cell-level 64-cell unique recovery**: any `64` PeerDAS cells of `LeanDa.encodeRow p` (out of
+3. **Cell-level 64-cell unique recovery**: any `64` cells of `LeanDa.encodeRow p` (out of
    `128`, each carrying `128` symbols) uniquely determine `p`. -/
 theorem erasureCode :
     (∀ (p : LeanDa.Payload) (a : Fin (2 ^ LeanDa.logK)) (h : a.val < 2 ^ LeanDa.logM),
