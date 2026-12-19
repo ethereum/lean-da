@@ -3,18 +3,13 @@
   "solution_module": "leanDA",
   "theorem_names": [
     "leanDA.completeness",
-    "leanDA.encodeRow_systematic",
-    "leanDA.encodeRow_unique_of_symbols",
-    "leanDA.encodeRow_unique_of_cells",
+    "leanDA.erasureCode",
     "leanDA.positionBinding",
     "leanDA.membershipSoundness",
     "leanDA.qrpmPositionBinding",
     "leanDA.qrpmMembershipSoundness",
-    "leanDA.qrpmPositionBinding64",
-    "leanDA.qrpmMembershipSoundness64",
     "leanDA.fixedCosts",
-    "leanDA.randomPermutationModelEquiv",
-    "leanDA.randomPermutationModelEquiv_prEvent"
+    "leanDA.randomPermutationModelEquiv"
   ],
   "permitted_axioms": [
     "propext",

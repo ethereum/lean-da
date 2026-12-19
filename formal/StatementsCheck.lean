@@ -15,25 +15,15 @@ info: leanDA.completeness : leanDA.Model.Complete
 #check @leanDA.completeness
 
 /--
-info: leanDA.encodeRow_systematic : ∀ (p : LeanDa.Payload) (a : Fin (2 ^ LeanDa.logK)) (h : ↑a < 2 ^ LeanDa.logM),
-  LeanDa.encodeRow p ⟨↑a, h⟩ = p a
+info: leanDA.erasureCode : (∀ (p : LeanDa.Payload) (a : Fin (2 ^ LeanDa.logK)) (h : ↑a < 2 ^ LeanDa.logM),
+    LeanDa.encodeRow p ⟨↑a, h⟩ = p a) ∧
+  (∀ (p₁ p₂ : LeanDa.Payload) (S : Finset (Fin (2 ^ LeanDa.logM))),
+      2 ^ LeanDa.logK ≤ S.card → (∀ b ∈ S, LeanDa.encodeRow p₁ b = LeanDa.encodeRow p₂ b) → p₁ = p₂) ∧
+    ∀ (p₁ p₂ : LeanDa.Payload) (C : Finset (Fin LeanDa.cellsPerRow)),
+      64 ≤ C.card → (∀ j ∈ C, LeanDa.rowCell (LeanDa.encodeRow p₁) j = LeanDa.rowCell (LeanDa.encodeRow p₂) j) → p₁ = p₂
 -/
 #guard_msgs (whitespace := lax) in
-#check @leanDA.encodeRow_systematic
-
-/--
-info: leanDA.encodeRow_unique_of_symbols : ∀ (p₁ p₂ : LeanDa.Payload) (S : Finset (Fin (2 ^ LeanDa.logM))),
-  2 ^ LeanDa.logK ≤ S.card → (∀ b ∈ S, LeanDa.encodeRow p₁ b = LeanDa.encodeRow p₂ b) → p₁ = p₂
--/
-#guard_msgs (whitespace := lax) in
-#check @leanDA.encodeRow_unique_of_symbols
-
-/--
-info: leanDA.encodeRow_unique_of_cells : ∀ (p₁ p₂ : LeanDa.Payload) (C : Finset (Fin LeanDa.cellsPerRow)),
-  64 ≤ C.card → (∀ j ∈ C, LeanDa.rowCell (LeanDa.encodeRow p₁) j = LeanDa.rowCell (LeanDa.encodeRow p₂) j) → p₁ = p₂
--/
-#guard_msgs (whitespace := lax) in
-#check @leanDA.encodeRow_unique_of_cells
+#check @leanDA.erasureCode
 
 /--
 info: leanDA.positionBinding : leanDA.Model.PositionBinding fun Q => ↑Q ^ 2 * 2⁻¹ ^ 255
@@ -51,8 +41,9 @@ info: leanDA.membershipSoundness : leanDA.Model.MembershipSound fun r Q =>
 /--
 info: leanDA.qrpmPositionBinding : ∀ (P q : ℕ),
   leanDA.Model.Quantum.PositionBinding P q
-    (have T := 24 * P * q + 138;
-    leanDA.Model.Quantum.qrpmBound T T 46)
+      (have T := 24 * P * q + 138;
+      leanDA.Model.Quantum.qrpmBound T T 46) ∧
+    (P * q ≤ 2 ^ 55 → leanDA.Model.Quantum.PositionBinding P q (1 / 2 ^ 64))
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanDA.qrpmPositionBinding
@@ -60,25 +51,13 @@ info: leanDA.qrpmPositionBinding : ∀ (P q : ℕ),
 /--
 info: leanDA.qrpmMembershipSoundness : ∀ (r P q : ℕ),
   leanDA.Model.Quantum.MembershipSound r P q
-    (have l := leanDA.Model.relationCalls r;
-    have T := 24 * P * q + 3 * l;
-    leanDA.Model.Quantum.qrpmBound T ((r + 3) * T + (2 ^ 13 - 1) ^ 2) l)
+      (have l := leanDA.Model.relationCalls r;
+      have T := 24 * P * q + 3 * l;
+      leanDA.Model.Quantum.qrpmBound T ((r + 3) * T + (2 ^ 13 - 1) ^ 2) l) ∧
+    (r ≤ 128 → P * q ≤ 2 ^ 55 → leanDA.Model.Quantum.MembershipSound r P q (1 / 2 ^ 64))
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanDA.qrpmMembershipSoundness
-
-/--
-info: leanDA.qrpmPositionBinding64 : ∀ (P q : ℕ), P * q ≤ 2 ^ 55 → leanDA.Model.Quantum.PositionBinding P q (1 / 2 ^ 64)
--/
-#guard_msgs (whitespace := lax) in
-#check @leanDA.qrpmPositionBinding64
-
-/--
-info: leanDA.qrpmMembershipSoundness64 : ∀ (r P q : ℕ),
-  r ≤ 128 → P * q ≤ 2 ^ 55 → leanDA.Model.Quantum.MembershipSound r P q (1 / 2 ^ 64)
--/
-#guard_msgs (whitespace := lax) in
-#check @leanDA.qrpmMembershipSoundness64
 
 /--
 info: leanDA.fixedCosts : leanDA.Model.CostsAtMost 23 2175 (fun r => (32 * r + 12) / 136 + 1)
@@ -96,18 +75,6 @@ info: @leanDA.randomPermutationModelEquiv : ∀ {α : Type}
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanDA.randomPermutationModelEquiv
-
-/--
-info: @leanDA.randomPermutationModelEquiv_prEvent : ∀ {α : Type}
-  (game : OracleComp leanDA.Model.RandomPermutationOracles α) (p : α → Prop),
-  Pr{let x ← leanDA.Model.runWithRandomPermutation game}[p x] =
-    Pr{let x ←
-          do
-            let σ ← leanDA.Model.uniformPermutation
-            simulateQ (leanDA.Model.permutationImpl σ) game}[p x]
--/
-#guard_msgs (whitespace := lax) in
-#check @leanDA.randomPermutationModelEquiv_prEvent
 
 /-! ## The parameters (`Scheme/Spec.lean`) -/
 

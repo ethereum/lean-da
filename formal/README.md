@@ -11,20 +11,17 @@ To review the formally verified proofs, read the following three folders:
 Reviewing `Statements/` and `Model/` shows that there is a scheme with the properties of the theorems. Reviewing
 `Scheme/` tells you which scheme that is. No module in `Statements/` publicly imports `Proof/`.
 
-## Headline theorems
+## Headline theorems (8)
 
 ### Correctness & erasure code
 
 - `completeness` (`Statements/Completeness.lean`): for every function `π` on `KeccakState`, every honest cell opening
   verifies against its per-blob Merkle root, and every Reed-Solomon-encoded batch of `r` blobs satisfies EIP-8479's
   relation at its blob roots (matching batch commitment and passing the 2-challenge dual codeword check).
-- `encodeRow_systematic`, `encodeRow_unique_of_symbols`, and `encodeRow_unique_of_cells` (`Statements/ErasureCode.lean`):
-  systematicity and 50% MDS unique recovery of `LeanDa.encodeRow`:
-  - `encodeRow_systematic`: the first `2^13` symbols (first `64` cells) of `LeanDa.encodeRow p` equal the original
-    payload `p`;
-  - `encodeRow_unique_of_symbols`: any `2^13` symbols of `LeanDa.encodeRow p` (out of `2^14`) uniquely determine `p`;
-  - `encodeRow_unique_of_cells`: any `64` PeerDAS cells of `LeanDa.encodeRow p` (out of `128`, each carrying `128`
-    symbols) uniquely determine `p`.
+- `erasureCode` (`Statements/ErasureCode.lean`): systematicity and 50% MDS unique recovery of `LeanDa.encodeRow`:
+  - the first `2^13` symbols (first `64` cells) of `LeanDa.encodeRow p` equal the original payload `p`;
+  - any `2^13` symbols of `LeanDa.encodeRow p` (out of `2^14`) uniquely determine `p`;
+  - any `64` PeerDAS cells of `LeanDa.encodeRow p` (out of `128`, each carrying `128` symbols) uniquely determine `p`.
 
 ### Classical security (RPM)
 
@@ -43,14 +40,12 @@ In `Statements/QuantumSecurity.lean`, against an adversary making at most `q` ro
 queries to `π` and `π⁻¹` on every path (with direction, input, and output registers possibly entangled; classical
 verification is additional to `q`):
 
-- `qrpmPositionBinding`: general QRPM position-binding bound `qrpmBound T T 46` for all `P, q`, where
-  `T = 24 * P * q + 138`.
+- `qrpmPositionBinding`: general QRPM position-binding bound `qrpmBound T T 46` (`T = 24 * P * q + 138`) for all
+  `P, q`, together with the concrete `≤ 2^-64` bound whenever `P * q ≤ 2^55`.
 - `qrpmMembershipSoundness`: general QRPM batch committed membership soundness bound (covering both non-codeword blobs
-  and declared-root mismatch) `qrpmBound T ((r + 3) * T + (2^13 - 1)^2) l` for all `r, P, q`, where
-  `l = relationCalls r` and `T = 24 * P * q + 3 * l`.
-- `qrpmPositionBinding64`: concrete corollary giving success probability `≤ 2^-64` whenever `P * q ≤ 2^55`.
-- `qrpmMembershipSoundness64`: concrete corollary giving success probability `≤ 2^-64` whenever `P * q ≤ 2^55` and
-  `r ≤ 128`.
+  and declared-root mismatch) `qrpmBound T ((r + 3) * T + (2^13 - 1)^2) l` (`l = relationCalls r`,
+  `T = 24 * P * q + 3 * l`) for all `r, P, q`, together with the concrete `≤ 2^-64` bound whenever `r ≤ 128` and
+  `P * q ≤ 2^55`.
 
 ### Performance & modeling
 
@@ -60,9 +55,9 @@ verification is additional to `q`):
   - `blobRootWith`: at most `2,175` permutations (`128 × 16 + 127`);
   - `batchCommitmentWith` and `challengesWith` (on `r` blob roots): at most `(32 * r + 12) / 136 + 1` permutations each;
   - `relationWith` (on `r` blobs): at most `relationCalls r = 2,175 * r + 3 * ((32 * r + 12) / 136 + 1)` permutations.
-- `randomPermutationModelEquiv` and `randomPermutationModelEquiv_prEvent` (`Statements/RandomPermutationModel.lean`):
-  the lazily sampled classical random permutation model of `Model/RandomPermutationModel.lean` is equivalent to sampling
-  a uniform bijection of `KeccakState` up front.
+- `randomPermutationModelEquiv` (`Statements/RandomPermutationModel.lean`): the lazily sampled classical random
+  permutation model of `Model/RandomPermutationModel.lean` is distributionally equivalent (`=ᵈ`) to sampling a uniform
+  bijection of `KeccakState` up front.
 
 ## Scope and EIP-8479 composition obligations
 
@@ -99,7 +94,7 @@ The `Checks` target (built with `warningAsError = true`) runs:
 - `StatementsCheck.lean`: pins every headline theorem type, classical and quantum model definition, and EIP-8479 scheme
   parameter, and fails if `debug.skipKernelTC` is set.
 
-`Challenge.lean` (configured by `comparator.json`) states all 13 headline theorems using only `Model/`,
+`Challenge.lean` (configured by `comparator.json`) states all 8 headline theorems using only `Model/`,
 `Scheme/Spec.lean`, and `Mathlib.Data.Finset.Card`, with no `Proof/` imports. Running `lake comparator`
 independently verifies in a `bwrap` sandbox that `leanDA` proves those exact statements using only
 `[propext, Quot.sound, Classical.choice]`, closing `lake build`-only gaps such as `debug.skipKernelTC` or

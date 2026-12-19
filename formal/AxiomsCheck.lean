@@ -11,17 +11,9 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 #guard_msgs (whitespace := lax) in
 #print axioms leanDA.completeness
 
-/-- info: 'leanDA.encodeRow_systematic' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanDA.erasureCode' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanDA.encodeRow_systematic
-
-/-- info: 'leanDA.encodeRow_unique_of_symbols' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms leanDA.encodeRow_unique_of_symbols
-
-/-- info: 'leanDA.encodeRow_unique_of_cells' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms leanDA.encodeRow_unique_of_cells
+#print axioms leanDA.erasureCode
 
 /-- info: 'leanDA.positionBinding' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
@@ -39,14 +31,6 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 #guard_msgs (whitespace := lax) in
 #print axioms leanDA.qrpmMembershipSoundness
 
-/-- info: 'leanDA.qrpmPositionBinding64' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms leanDA.qrpmPositionBinding64
-
-/-- info: 'leanDA.qrpmMembershipSoundness64' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms leanDA.qrpmMembershipSoundness64
-
 /-- info: 'leanDA.fixedCosts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms leanDA.fixedCosts
@@ -54,10 +38,6 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 /-- info: 'leanDA.randomPermutationModelEquiv' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms leanDA.randomPermutationModelEquiv
-
-/-- info: 'leanDA.randomPermutationModelEquiv_prEvent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms leanDA.randomPermutationModelEquiv_prEvent
 
 /-! Executable scheme functions (`Scheme/Spec.lean`) use no `Classical.choice`. -/
 
