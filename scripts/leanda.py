@@ -53,6 +53,7 @@ def k_mul(a: int, b: int) -> int:
 
 
 def k_pow(a: int, exp: int) -> int:
+    _require(isinstance(exp, int) and not isinstance(exp, bool) and exp >= 0, f"expected non-negative int exponent, got {exp!r}")
     acc = 1
     base = a & MASK64
     while exp:
@@ -334,9 +335,11 @@ def verify_cell(commitment: bytes, col: int, cell_bytes: bytes, path: Sequence[b
 
 
 def encode_blob_commitments(roots: Sequence[bytes]) -> bytes:
+    checked: list[bytes] = []
     for r in roots:
-        _require(len(r) == S.DIGEST_BYTES, f"expected {S.DIGEST_BYTES}-byte blob root, got {len(r)}")
-    return struct.pack("<Q", len(roots)) + b"".join(roots)
+        _require(isinstance(r, (bytes, bytearray)) and len(r) == S.DIGEST_BYTES, f"expected {S.DIGEST_BYTES}-byte blob root")
+        checked.append(bytes(r))
+    return struct.pack("<Q", len(checked)) + b"".join(checked)
 
 
 def compute_blob_batch_commitment(roots: Sequence[bytes]) -> bytes:
@@ -400,16 +403,17 @@ def verify_reed_solomon_relation(z: tuple[int, int], row: Sequence[tuple[int, in
 def run_guest(roots: Sequence[bytes], blobs: Sequence[Sequence[tuple[int, int]]]) -> bool:
     if len(roots) != len(blobs):
         return False
-    if any(len(r) != S.DIGEST_BYTES for r in roots):
+    if any(not isinstance(r, (bytes, bytearray)) or len(r) != S.DIGEST_BYTES for r in roots):
         return False
     if any(len(b) != S.CODEWORD_SYMBOLS for b in blobs):
         return False
+    checked_roots = [bytes(r) for r in roots]
     try:
         checked_blobs = [[_check_symbol(sym) for sym in b] for b in blobs]
     except ValueError:
         return False
-    expected_batch = compute_blob_batch_commitment(roots)
-    z0, z1 = compute_leanda_challenges(roots)
+    expected_batch = compute_blob_batch_commitment(checked_roots)
+    z0, z1 = compute_leanda_challenges(checked_roots)
     actual_roots = [compute_blob_merkle_root(row_cells(b)) for b in checked_blobs]
     if compute_blob_batch_commitment(actual_roots) != expected_batch:
         return False
@@ -501,24 +505,27 @@ def self_test() -> None:
     _require(run_guest([root0], [cw0]), "1-blob batch failed")
     _require(run_guest([root0, root1], [cw0, cw1]), "2-blob batch failed")
 
-    # 4. Non-codeword and malformed-input rejection (must hold even under python3 -O)
+    # 4. Non-codeword, declared-root mismatch, and malformed-input rejection (must hold even under python3 -O)
     bad_cw0 = list(cw0)
     bad_cw0[100] = (bad_cw0[100][0] ^ 1, bad_cw0[100][1])
     bad_root0 = compute_blob_merkle_root(row_cells(bad_cw0))
     _require(not run_guest([bad_root0], [bad_cw0]), "non-codeword accepted")
-    _require(not run_guest([root0], [bad_cw0]), "mismatched batch accepted")
+    _require(not run_guest([root1], [cw0]), "declared-root mismatch on valid codeword accepted")
     _require(not run_guest([root0, bad_root0], [cw0, bad_cw0]), "partially invalid batch accepted")
     _require(not run_guest([root0], [[]]), "empty row accepted")
     _require(not run_guest([root0], [cw0 + [(0, 0)]]), "overlong row accepted")
     _require(not run_guest([root0[:31]], [cw0]), "short root accepted")
+    _require(not run_guest(["a" * S.DIGEST_BYTES], [cw0]), "non-bytes root accepted")  # type: ignore[list-item]
     bad_limb_cw0 = list(cw0)
     bad_limb_cw0[0] = (1 << 64, 0)
     _require(not run_guest([root0], [bad_limb_cw0]), "non-canonical limb accepted")
     bool_limb_cw0 = list(cw0)
-    bool_limb_cw0[0] = (True, 0)  # type: ignore[assignment]
+    _require(bool_limb_cw0[0][0] == 1, "expected cw0[0][0] == 1 for isolated bool-limb test")
+    bool_limb_cw0[0] = (True, bool_limb_cw0[0][1])  # type: ignore[assignment]
     _require(not run_guest([root0], [bool_limb_cw0]), "bool limb accepted")
-    _require(not verify_cell("not-bytes", 0, cells0[0], path), "non-bytes commitment accepted")  # type: ignore[arg-type]
-    _require(not verify_cell(root0, 0, "not-bytes", path), "non-bytes cell accepted")  # type: ignore[arg-type]
+    path0 = compute_cell_path(cells0, 0)
+    _require(not verify_cell("a" * S.DIGEST_BYTES, 0, cells0[0], path0), "non-bytes commitment accepted")  # type: ignore[arg-type]
+    _require(not verify_cell(root0, 0, "a" * S.CELL_BYTES, path0), "non-bytes cell accepted")  # type: ignore[arg-type]
 
     # 5. Domain separation check
     _require(compute_blob_batch_commitment([root0]) != compute_leanda_challenge_seed([root0]), "domain collision")

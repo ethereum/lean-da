@@ -36,6 +36,7 @@ private def katVersionedHash0 : List UInt8 :=
   [0x02, 0x80, 0xa4, 0xea, 0xaa, 0x61, 0xaa, 0xd1, 0xd0, 0x6c, 0x28, 0x76, 0x1c, 0xfe, 0x67, 0xea, 0x83, 0x5d, 0xb8, 0xc1, 0x9b, 0x93, 0x2a, 0x3a, 0x24, 0xf2, 0x05, 0xca, 0x1b, 0x7a, 0x40, 0x62]
 
 #guard batchCommitmentKeccak [katRoot0, katRoot1] == katBatchCommitment
+#guard Id.run (challengeSeedWith (fun x ↦ pure (LeanVM.Semantics.keccakF1600 x)) [katRoot0, katRoot1]) == katChallengeSeed
 #guard challengesKeccak [katRoot0, katRoot1] == (katChallenge0, katChallenge1)
 #guard publicInputHashKeccak [katRoot0, katRoot1] == katPublicInputHash
 #guard blobCommitmentToVersionedHash katRoot0 == katVersionedHash0

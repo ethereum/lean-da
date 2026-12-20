@@ -38,8 +38,9 @@ In `Statements/QuantumSecurity.lean`, against an adversary making `q` rounds of 
 
 ### Performance and modeling
 
-- `fixedCosts` (`Statements/Costs.lean`): worst-case Keccak-f[1600] permutation counts for every honest operation
-  (`verifyCellWith ≤ 23` on arbitrary openings, `blobRootWith ≤ 2,175`, and `relationWith ≤ relationCalls r`).
+- `fixedCosts` (`Statements/Costs.lean`): worst-case Keccak-f[1600] permutation counts for the five core honest
+  operations (`verifyCellWith ≤ 23` on arbitrary openings, `blobRootWith ≤ 2,175`, `batchCommitmentWith`,
+  `challengesWith`, and `relationWith ≤ relationCalls r`).
 - `randomPermutationModelEquiv` (`Statements/RandomPermutationModel.lean`): the lazily sampled classical random
   permutation model is distributionally equivalent (`=ᵈ`) to drawing a uniform bijection of `KeccakState` up front.
 
@@ -63,7 +64,9 @@ lake build            # proofs, Checks (AxiomsCheck & StatementsCheck), and #gua
 lake comparator       # sandboxed kernel replay against Challenge.lean (needs bwrap)
 ```
 
-`AxiomsCheck.lean` checks that every declaration in the library uses only `[propext, Classical.choice, Quot.sound]`
-(and executable `Scheme/Spec.lean` functions use no `Classical.choice`). `StatementsCheck.lean` pins all 8 headline
-theorems, model/scheme definitions, and parameters. `Challenge.lean` (`comparator.json`) restates all 8 theorems
-without `Proof/` imports for independent `lake comparator` verification.
+`AxiomsCheck.lean` checks that every declaration in `leanDA`'s import closure uses only `[propext, Classical.choice, Quot.sound]`
+(with `scripts/check.py` verifying that every library `.lean` file is in that closure), and that the core executable
+`Scheme/Spec.lean` entry points use no `Classical.choice`. `StatementsCheck.lean` pins all 8 headline theorems, key
+model/scheme definitions, and parameters. `Challenge.lean` (`comparator.json`) restates all 8 theorems against the
+shared `Model/` and `Scheme/` definitions without `Proof/` imports so `lake comparator` replays them and their
+dependencies through the Lean kernel in a sandbox.

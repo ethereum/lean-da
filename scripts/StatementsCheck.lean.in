@@ -26,7 +26,7 @@ info: leanDA.erasureCode : (∀ (p : LeanDa.Payload) (a : Fin (2 ^ LeanDa.logK))
 #check @leanDA.erasureCode
 
 /--
-info: leanDA.positionBinding : leanDA.Model.PositionBinding fun Q => (↑Q + 46) ^ 2 * 2⁻¹ ^ @POSITION_BINDING_EXP@
+info: leanDA.positionBinding : leanDA.Model.PositionBinding fun Q => (↑Q + @POSITION_BINDING_OVERHEAD@) ^ 2 * 2⁻¹ ^ @POSITION_BINDING_EXP@
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanDA.positionBinding
@@ -296,6 +296,29 @@ fun {m} [Monad m] π commitment col cell opening =>
 #print LeanDa.verifyCellWith
 
 /--
+info: def LeanDa.cellLeafWith : {m : Type → Type} →
+  [Monad m] →
+    (LeanVM.Semantics.KeccakState → m LeanVM.Semantics.KeccakState) → LeanDa.Cell → m LeanVM.Protocol.Digest256 :=
+fun {m} [Monad m] π cell =>
+  LeanVM.Protocol.KeccakHash.keccak256With π (LeanDa.merkleLeafDomain ++ LeanDa.cellBytes cell)
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.cellLeafWith
+
+/--
+info: def LeanDa.nodeHashWith : {m : Type → Type} →
+  [Monad m] →
+    (LeanVM.Semantics.KeccakState → m LeanVM.Semantics.KeccakState) →
+      LeanVM.Protocol.Digest256 → LeanVM.Protocol.Digest256 → m LeanVM.Protocol.Digest256 :=
+fun {m} [Monad m] π left right =>
+  LeanVM.Protocol.KeccakHash.keccak256With π
+    (LeanDa.merkleNodeDomain ++ LeanVM.Protocol.KeccakHash.digestBytes left ++
+      LeanVM.Protocol.KeccakHash.digestBytes right)
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.nodeHashWith
+
+/--
 info: def LeanDa.blobRootWith : {m : Type → Type} →
   [Monad m] →
     (LeanVM.Semantics.KeccakState → m LeanVM.Semantics.KeccakState) → LeanDa.Row → m LeanVM.Protocol.Digest256 :=
@@ -364,6 +387,13 @@ fun {m} [Monad m] π roots => do
 -/
 #guard_msgs (whitespace := lax) in
 #print LeanDa.publicInputHashWith
+
+/--
+info: def LeanDa.normalizedSubspacePolynomial : Fin LeanDa.logK → LeanVM.Parameters.K → LeanVM.Parameters.K :=
+fun j x => LeanDa.subspacePolynomial j x * (LeanDa.subspacePolynomial j (LeanDa.point (2 ^ ↑j)))⁻¹
+-/
+#guard_msgs (whitespace := lax) in
+#print LeanDa.normalizedSubspacePolynomial
 
 /--
 info: def LeanDa.dualCodewordAt : LeanVM.Parameters.F → Fin (2 ^ LeanDa.logM) → LeanVM.Parameters.F :=
@@ -783,7 +813,8 @@ fun T n l =>
 
 The command fails if the options of `Checks`, or the command line, turn the kernel's type checking
 off (`leanDA.lean` carries the same guard for the `leanDA` library, and `lake comparator` replays
-every proof through the kernel in a sandbox independently of `lakefile.toml` or per-file options). -/
+all 8 headline theorems and their dependencies through the kernel in a sandbox independently of
+`lakefile.toml` or per-file options). -/
 
 run_cmd do
   if Lean.debug.skipKernelTC.get (← Lean.getOptions) then

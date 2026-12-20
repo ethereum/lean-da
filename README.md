@@ -36,7 +36,7 @@ and [scripts/check.py](scripts/check.py) checks that parameters, generated check
 ```sh
 (cd formal && lake exe cache get && lake build)  # Lean 4 proofs, axioms, statements, and #guard KATs
 (cd formal && lake comparator)                   # sandboxed statement, axiom, and kernel check (needs bwrap)
-python3 scripts/check.py                         # parameters, comparator, and cross-language KATs
+python3 scripts/check.py                         # parameters, comparator, and cross-language KATs (needs pycryptodome)
 ```
 
 ## License

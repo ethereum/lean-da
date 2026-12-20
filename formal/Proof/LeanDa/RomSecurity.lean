@@ -1496,8 +1496,8 @@ theorem rom_relationH_cost {r : ℕ} (roots : Fin r → DigestBytes) (blobs : Fi
           isWeightBound_pure _ _ 0).mono (by omega)
 
 /-- **ROM batch committed membership soundness**: for any batch size `r` and any ROM adversary making
-at most `Q` random-oracle queries to `H`, producing `(roots, blobs)` with a non-codeword blob
-passing `relationH` succeeds with probability at most
+at most `Q` random-oracle queries to `H`, producing `(roots, blobs)` with either a non-codeword blob
+or a declared-root mismatch passing `relationH` succeeds with probability at most
 `(r + 3) * (Q + 255 * r + 3)^2 / 2^256 + (Q + 1) * (2^13 - 1)^2 / 2^256`. -/
 def memPostH {r : ℕ} (out : (Fin r → DigestBytes) × (Fin r → Row)) :
     OracleComp RomSpec (leanDA.Model.MembershipResult r) := do

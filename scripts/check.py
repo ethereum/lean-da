@@ -8,6 +8,7 @@ Checks:
 - formal/Scheme/Spec.lean parameters and domain separation tags match scripts/scheme.py;
 - formal/StatementsCheck.lean matches scripts/StatementsCheck.lean.in + scripts/scheme.py;
 - formal/comparator.json matches the headline theorems in formal/AxiomsCheck.lean and formal/Challenge.lean;
+- every library module under formal/{Scheme,Model,Statements,Proof} is imported in formal/leanDA.lean's closure;
 - formal/lakefile.toml and formal/**/*.lean do not enable debug.skipKernelTC;
 - README.md parameter and cost rows match scripts/scheme.py;
 - scripts/leanda.py self-tests pass and match formal/Tests/Vectors.lean and formal/Tests/Keccak.lean.
@@ -61,6 +62,7 @@ def fmt_byte_list(bs):
 
 figures = {
     "POSITION_BINDING_EXP": S.POSITION_BINDING_EXP,
+    "POSITION_BINDING_OVERHEAD": S.POSITION_BINDING_OVERHEAD,
     "MEMBERSHIP_LINEAR_EXP": S.MEMBERSHIP_LINEAR_EXP,
     "MEMBERSHIP_QUAD_EXP": S.MEMBERSHIP_QUAD_EXP,
     "VERIFY_CELL_PERMS": S.VERIFY_CELL_PERMS,
@@ -69,6 +71,9 @@ figures = {
         "".join(f"example : LeanDa.{k} = {v} := rfl\n" for k, v in parameters.items())
         + f"example : LeanDa.pqVersion = 0x{S.PQ_VERSION:02x} := rfl\n"
         + "".join(f"example : LeanDa.{k} = {fmt_byte_list(v)} := rfl\n" for k, v in domains.items())
+        + f"example : LeanVM.Protocol.KeccakHash.rate = {S.RATE_BYTES} := rfl\n"
+        + "example : LeanVM.Protocol.KeccakHash.padFirst = 0x01 := rfl\n"
+        + "example : LeanVM.Protocol.KeccakHash.padLast = 0x80 := rfl\n"
     ),
 }
 statements = read("scripts", "StatementsCheck.lean.in")
@@ -172,6 +177,43 @@ for thm in comp_theorems:
         f"formal/Challenge.lean is missing `theorem {short}` from formal/comparator.json",
     )
 
+# Check that every library module under formal/{Scheme,Model,Statements,Proof} is reachable
+# from formal/leanDA.lean so no module built by `lake build` can escape AxiomsCheck.
+def _check_library_import_closure():
+    formal_dir = os.path.join(ROOT, "formal")
+    lib_roots = ("Scheme", "Model", "Statements", "Proof")
+    all_mods = set()
+    for root_name in lib_roots:
+        for dirpath, _, filenames in os.walk(os.path.join(formal_dir, root_name)):
+            for fn in filenames:
+                if fn.endswith(".lean"):
+                    rel = os.path.relpath(os.path.join(dirpath, fn), formal_dir)
+                    all_mods.add(rel[:-5].replace(os.sep, "."))
+
+    import_re = re.compile(r"^\s*(?:(?:public|meta|private)\s+)*import\s+(?:all\s+)?([A-Za-z0-9_.]+)\b", re.M)
+    visited = set()
+    stack = ["leanDA"]
+    while stack:
+        mod = stack.pop()
+        if mod in visited:
+            continue
+        visited.add(mod)
+        mod_path = os.path.join(formal_dir, *mod.split(".")) + ".lean"
+        if not os.path.exists(mod_path):
+            continue
+        for imp in import_re.findall(open(mod_path).read()):
+            if imp in all_mods and imp not in visited:
+                stack.append(imp)
+
+    unimported = sorted(all_mods - visited)
+    check(
+        not unimported,
+        f"library modules not imported in formal/leanDA.lean closure (would escape AxiomsCheck): {unimported}",
+    )
+
+
+_check_library_import_closure()
+
 # Check that debug.skipKernelTC is not enabled in formal/lakefile.toml or any Lean source file.
 check("skipKernelTC" not in read("formal", "lakefile.toml"), "formal/lakefile.toml mentions skipKernelTC")
 for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, "formal")):
@@ -244,16 +286,28 @@ def _check_lean_vectors(leanda_mod):
         "formal/Tests/Vectors.lean:katOpening does not match scripts/leanda.py path for col 77",
     )
 
-    # 4. Dual codeword samples
-    for idx, sym in leanda_mod.KAT_DUAL_SAMPLES.items():
-        pat = rf"#guard dualCodewordAt katChallenge0 ⟨{idx}, by decide⟩ == {re.escape(fmt_sym(sym))}(?:\s|$)"
-        check(re.search(pat, vectors) is not None, f"formal/Tests/Vectors.lean missing dualCodewordAt sample {idx}")
+    # 4. Core #guard statements in Vectors.lean (line-anchored so commented-out guards fail)
+    required_guards = [
+        r"^#guard batchCommitmentKeccak \[katRoot0, katRoot1\] == katBatchCommitment\s*$",
+        r"^#guard Id\.run \(challengeSeedWith \(fun x ↦ pure \(LeanVM\.Semantics\.keccakF1600 x\)\) \[katRoot0, katRoot1\]\) == katChallengeSeed\s*$",
+        r"^#guard challengesKeccak \[katRoot0, katRoot1\] == \(katChallenge0, katChallenge1\)\s*$",
+        r"^#guard publicInputHashKeccak \[katRoot0, katRoot1\] == katPublicInputHash\s*$",
+        r"^#guard blobCommitmentToVersionedHash katRoot0 == katVersionedHash0\s*$",
+        r"^#guard verifyCellKeccak katRoot0 ⟨77, by decide⟩ katCell katOpening == true\s*$",
+    ]
+    for pat in required_guards:
+        check(re.search(pat, vectors, re.M) is not None, f"formal/Tests/Vectors.lean missing active guard matching {pat}")
 
-    # 5. Keccak-256 rate-boundary KATs (135 B and 136 B)
+    # 5. Dual codeword samples
+    for idx, sym in leanda_mod.KAT_DUAL_SAMPLES.items():
+        pat = rf"^#guard dualCodewordAt katChallenge0 ⟨{idx}, by decide⟩ == {re.escape(fmt_sym(sym))}\s*$"
+        check(re.search(pat, vectors, re.M) is not None, f"formal/Tests/Vectors.lean missing dualCodewordAt sample {idx}")
+
+    # 6. Keccak-256 rate-boundary KATs (135 B and 136 B)
     for n in (135, 136):
         want = fmt_lanes(leanda_mod.keccak256(bytes(range(n))))
-        pat = rf"#guard keccak256 \(\(List\.range {n}\)\.map UInt8\.ofNat\) ==\s*\n\s*{re.escape(want)}"
-        check(re.search(pat, keccak_tests) is not None, f"formal/Tests/Keccak.lean missing/mismatched {n}-byte Keccak-256 KAT")
+        pat = rf"^#guard keccak256 \(\(List\.range {n}\)\.map UInt8\.ofNat\) ==\s*\n\s*{re.escape(want)}\s*$"
+        check(re.search(pat, keccak_tests, re.M) is not None, f"formal/Tests/Keccak.lean missing/mismatched {n}-byte Keccak-256 KAT")
 
 
 fast = "--fast" in sys.argv
