@@ -16,7 +16,7 @@ A post-quantum data availability scheme for Ethereum, with a Lean 4 proof of its
 | Cell opening     | 7 Merkle siblings (`224` B; depth-7 domain-separated tree per blob)        |
 | Classical RPM    | ~128-bit position binding · ~128-bit batch membership soundness            |
 | Quantum QRPM     | ≥64-bit position binding and batch membership soundness (`P * q ≤ 2^55`, `r ≤ 128`) |
-| Honest costs     | `verifyCell`: 23 perms · `blobRoot`: 2,175 perms · `relation(r)`: `2,175r + 3·batch(r)` |
+| Hashing cost     | 23 Keccak-f[1600] calls to verify a cell · 2,175 to commit a blob          |
 
 ## Start here
 

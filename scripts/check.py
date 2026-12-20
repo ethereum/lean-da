@@ -105,7 +105,7 @@ def render_readme():
         ("| Extended blob    | ", row("Extended blob", f"{S.CODEWORD_BYTES // 1024} KiB (`2^{S.LOG_M}` symbols, rate 1/2 systematic)")),
         ("| Sampling cell    | ", row("Sampling cell", f"{S.CELL_BYTES // 1024} KiB (`{S.CELL_SYMBOLS}` symbols); `{S.CELLS_PER_ROW}` cells/blob (any `64` recover the payload)")),
         ("| Cell opening     | ", row("Cell opening", f"{S.MERKLE_DEPTH} Merkle siblings (`{S.MERKLE_DEPTH * S.DIGEST_BYTES}` B; depth-{S.MERKLE_DEPTH} domain-separated tree per blob)")),
-        ("| Honest costs     | ", row("Honest costs", f"`verifyCell`: {S.VERIFY_CELL_PERMS} perms · `blobRoot`: {S.BLOB_ROOT_PERMS:,} perms · `relation(r)`: `{S.BLOB_ROOT_PERMS:,}r + 3·batch(r)`")),
+        ("| Hashing cost     | ", row("Hashing cost", f"{S.VERIFY_CELL_PERMS} Keccak-f[1600] calls to verify a cell · {S.BLOB_ROOT_PERMS:,} to commit a blob")),
     ]
     readme_path = os.path.join(ROOT, "README.md")
     if not os.path.exists(readme_path):
