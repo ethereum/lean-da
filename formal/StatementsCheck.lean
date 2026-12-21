@@ -26,7 +26,7 @@ info: leanDA.erasureCode : (∀ (p : LeanDa.Payload) (a : Fin (2 ^ LeanDa.logK))
 #check @leanDA.erasureCode
 
 /--
-info: leanDA.positionBinding : leanDA.Model.PositionBinding fun Q => (↑Q + 46) ^ 2 * 2⁻¹ ^ 255
+info: leanDA.positionBinding : leanDA.Model.PositionBinding fun Q => (↑Q + 60) ^ 2 * 2⁻¹ ^ 255
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanDA.positionBinding
@@ -39,7 +39,7 @@ info: leanDA.membershipSoundness : leanDA.Model.MembershipSound fun r Q =>
 #check @leanDA.membershipSoundness
 
 /--
-info: leanDA.fixedCosts : leanDA.Model.CostsAtMost 23 2175 (fun r => (32 * r + 12) / 136 + 1)
+info: leanDA.fixedCosts : leanDA.Model.CostsAtMost 30 3071 (fun r => (32 * r + 12) / 136 + 1)
   (fun r => (32 * r + 12) / 136 + 1) leanDA.Model.relationCalls
 -/
 #guard_msgs (whitespace := lax) in
@@ -69,7 +69,7 @@ example : LeanDa.blobBatchDomain = [0x14, 0x00, 0x00, 0x00] := rfl
 example : LeanDa.challengeDomain = [0x15, 0x00, 0x00, 0x00] := rfl
 example : LeanDa.publicInputDomain = [0x16, 0x00, 0x00, 0x00] := rfl
 example : LeanVM.Protocol.KeccakHash.rate = 136 := rfl
-example : LeanVM.Protocol.KeccakHash.padFirst = 0x01 := rfl
+example : LeanVM.Protocol.KeccakHash.padFirst = 0x1f := rfl
 example : LeanVM.Protocol.KeccakHash.padLast = 0x80 := rfl
 
 

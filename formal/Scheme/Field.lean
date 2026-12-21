@@ -10,20 +10,21 @@ public import Scheme.Fast.Field
 /-!
 # The fields
 
-`K = GF(2^64)` and `F = GF(2^128)`:
+`K = GF(2^64)` and `E = GF(2^192)`, the fields of leanVM:
 
 ```text
 K = GF(2)[t] / (t^64 + t^4 + t^3 + t + 1)    a 64-bit lane, bit i the coefficient of t^i
-F = K[Y] / (Y^2 + t*Y + 1)                   two K limbs: lo (constant) and hi (coefficient of Y)
+E = K[y] / (y^3 + y + 1)                     three K limbs, limb i the coefficient of y^i
 ```
 
 `K` adds by `xor` and multiplies by the carry-less product reduced modulo `t^64 + t^4 + t^3 + t + 1`
-(`FieldK.lean`); `F` multiplies by `Y^2 = t*Y + 1` (characteristic two). `K` inverts by Fermat
-(`a⁻¹ = a^(2^64 - 2)` via Itoh–Tsujii's chain), and `F` by its norm `N(a0 + a1·Y) = a0^2 + t·a0·a1 + a1^2`
-in `K`; both send `0` to `0`. Negation is the identity and subtraction is addition.
+(`FieldK.lean`); `E` multiplies by `y^3 = y + 1` (characteristic two). `K` inverts by Fermat
+(`a⁻¹ = a^(2^64 - 2)` via Itoh–Tsujii's chain), and `E` by its norm to `K`; both send `0` to `0`.
+Negation is the identity and subtraction is addition. (`y^3 + y + 1` is irreducible over `GF(2)`,
+and stays irreducible over `K` as `3` and `64` are coprime.)
 
-Every 16-byte string encodes a unique element of `F` (`lo` in bytes `0..7` little-endian, `hi` in
-bytes `8..15` little-endian).
+Every 24-byte string encodes a unique element of `E` (`c0`, `c1`, `c2` in bytes `0..7`, `8..15`,
+`16..23`, each little-endian).
 -/
 
 @[expose] public section
@@ -97,63 +98,69 @@ def K.ofBits (n : Nat) : K := K.ofLane (UInt64.ofNat n)
 /-- A `K` element as its eight little-endian bytes. -/
 def K.toBytes (a : K) : List UInt8 := LeanVM.Protocol.KeccakHash.wordBytes a.lane
 
-/-! ## `F = GF(2^128) = K[Y] / (Y^2 + t*Y + 1)` -/
+/-! ## `E = GF(2^192) = K[y] / (y^3 + y + 1)` -/
 
-/-- An element of `F = K[Y] / (Y^2 + t*Y + 1)`: `lo + hi·Y`, encoded as 16 little-endian bytes
-(`lo` in bytes `0..7`, `hi` in bytes `8..15`). -/
-structure F where
+/-- An element of `E = K[y] / (y^3 + y + 1)`: `c0 + c1·y + c2·y^2`, encoded as 24 little-endian
+bytes (`c0` in bytes `0..7`, `c1` in bytes `8..15`, `c2` in bytes `16..23`). -/
+structure E where
   ofLimbs ::
-  lo : K
-  hi : K
+  c0 : K
+  c1 : K
+  c2 : K
   deriving DecidableEq, Inhabited
 
-/-- Embed `K` into `F` as the constant limb (`a ↦ a + 0·Y`). -/
-def ofK (a : K) : F := F.ofLimbs a 0
+/-- Embed `K` into `E` as the constant limb (`a ↦ a + 0·y + 0·y^2`). -/
+def ofK (a : K) : E := E.ofLimbs a 0 0
 
-def F.zero : F := F.ofLimbs 0 0
-def F.one : F := F.ofLimbs 1 0
+def E.zero : E := E.ofLimbs 0 0 0
+def E.one : E := E.ofLimbs 1 0 0
 
-instance : Zero F := ⟨F.zero⟩
-instance : One F := ⟨F.one⟩
+instance : Zero E := ⟨E.zero⟩
+instance : One E := ⟨E.one⟩
 
-def F.add (a b : F) : F := F.ofLimbs (a.lo + b.lo) (a.hi + b.hi)
+def E.add (a b : E) : E := E.ofLimbs (a.c0 + b.c0) (a.c1 + b.c1) (a.c2 + b.c2)
 
-instance : Add F := ⟨F.add⟩
-instance : Neg F := ⟨fun a ↦ a⟩
-instance : Sub F := ⟨fun a b ↦ a + b⟩
+instance : Add E := ⟨E.add⟩
+instance : Neg E := ⟨fun a ↦ a⟩
+instance : Sub E := ⟨fun a b ↦ a + b⟩
 
-/-- Multiplication in `K[Y] / (Y^2 + t*Y + 1)`:
-`(a0 + a1·Y)(b0 + b1·Y) = (a0·b0 + a1·b1) + (a0·b1 + a1·b0 + t·a1·b1)·Y`. -/
-def F.mul (a b : F) : F :=
-  let p11 := a.hi * b.hi
-  F.ofLimbs (a.lo * b.lo + p11) (a.lo * b.hi + a.hi * b.lo + K.t * p11)
+/-- Multiplication in `K[y] / (y^3 + y + 1)`: the coefficients `d0, …, d4` of `y^0, …, y^4` of the
+product, then `y^3 = y + 1` and `y^4 = y^2 + y` fold `d3` and `d4` back. -/
+def E.mul (a b : E) : E :=
+  let d0 := a.c0 * b.c0
+  let d1 := a.c0 * b.c1 + a.c1 * b.c0
+  let d2 := a.c0 * b.c2 + a.c1 * b.c1 + a.c2 * b.c0
+  let d3 := a.c1 * b.c2 + a.c2 * b.c1
+  let d4 := a.c2 * b.c2
+  E.ofLimbs (d0 + d3) (d1 + d3 + d4) (d2 + d4)
 
-instance : Mul F := ⟨F.mul⟩
+instance : Mul E := ⟨E.mul⟩
 
-def F.pow (a : F) (n : Nat) : F :=
+def E.pow (a : E) (n : Nat) : E :=
   let r := powBySquaring n a n 1
-  F.ofLimbs r.lo r.hi
+  E.ofLimbs r.c0 r.c1 r.c2
 
-instance : Pow F Nat := ⟨F.pow⟩
+instance : Pow E Nat := ⟨E.pow⟩
 
-/-- The norm `N(a0 + a1·Y) = a0^2 + t·a0·a1 + a1^2` in `K`. -/
-def F.norm (a : F) : K := a.lo * a.lo + K.t * (a.lo * a.hi) + a.hi * a.hi
+/-- The Frobenius `a ↦ a^(2^64)`: it fixes `K` and sends `y` to `y^2`, so
+`c0 + c1·y + c2·y^2 ↦ c0 + c2·y + (c1 + c2)·y^2`. -/
+def E.frobenius (a : E) : E := E.ofLimbs a.c0 a.c2 (a.c1 + a.c2)
 
-/-- The conjugate `a0 + a1·(Y + t) = (a0 + t·a1) + a1·Y`. -/
-def F.conj (a : F) : F := F.ofLimbs (a.lo + K.t * a.hi) a.hi
+/-- Inverse in `E` by the norm to `K`: with `m = σ(a)·σ²(a)` the product of `a`'s two conjugates,
+`a·m` lies in `K`, and `a⁻¹ = m · (a·m)⁻¹`; `0⁻¹ = 0`. -/
+def E.inv (a : E) : E :=
+  let s := E.frobenius a
+  let m := s * E.frobenius s
+  let n := (a * m).c0⁻¹
+  E.ofLimbs (m.c0 * n) (m.c1 * n) (m.c2 * n)
 
-/-- Inverse in `F`: `a⁻¹ = conj(a) / N(a)`, sending `0` to `0`. -/
-def F.inv (a : F) : F :=
-  let ni := a.norm⁻¹
-  F.ofLimbs ((a.lo + K.t * a.hi) * ni) (a.hi * ni)
-
-instance : Inv F := ⟨F.inv⟩
+instance : Inv E := ⟨E.inv⟩
 
 /-- Scalar multiplication by `K`, limb by limb. -/
-def F.smulK (w : K) (a : F) : F := F.ofLimbs (w * a.lo) (w * a.hi)
+def E.smulK (w : K) (a : E) : E := E.ofLimbs (w * a.c0) (w * a.c1) (w * a.c2)
 
-/-- The 16 little-endian bytes of an element of `F`: `lo` in bytes `0..7`, `hi` in bytes `8..15`. -/
-def F.toBytes (a : F) : List UInt8 := K.toBytes a.lo ++ K.toBytes a.hi
+/-- The 24 little-endian bytes of an element of `E`: `c0`, then `c1`, then `c2`. -/
+def E.toBytes (a : E) : List UInt8 := K.toBytes a.c0 ++ K.toBytes a.c1 ++ K.toBytes a.c2
 
 end LeanVM.Parameters
 

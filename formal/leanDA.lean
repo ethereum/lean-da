@@ -1,6 +1,13 @@
 import Model.RandomPermutationModel
-import Model.ErasureCodeCommitment
 import Model.Costs
+import Model.ErasureCode
+import Model.ErasureCodeCommitment
+import Model.Correctness
+import Model.PositionBinding
+import Model.CodeBinding
+import Model.CollisionResistance
+import Model.ArgumentSystem
+import Model.KnowledgeSoundness
 import Scheme.Keccak
 import Scheme.Field
 import Scheme.Spec

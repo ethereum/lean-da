@@ -62,7 +62,8 @@ log. It returns whether the adversary wins (the verifier accepts and the extract
 witness for the statement) and the number of calls of `π` and `π⁻¹` made by the adversary. -/
 noncomputable def knowledgeSoundnessGame
     (argumentSystem : ArgumentSystem Statement Witness Proof)
-    (relation : Statement → Witness → Bool) (extractor : StraightLineExtractor Statement Witness Proof)
+    (relation : Statement → Witness → Bool)
+    (extractor : StraightLineExtractor Statement Witness Proof)
     (adversary : KnowledgeSoundnessAdversary Statement Proof) :
     OracleComp RandomPermutationOracles (Bool × ℕ) := do
   let ((statement, proof), log) ← (simulateQ loggedPermutationOracles adversary).run []
@@ -77,17 +78,20 @@ charged to `q`. The adversary may exceed `q` in some runs, but those runs are no
 event. -/
 noncomputable def knowledgeSoundnessAdvantage
     (argumentSystem : ArgumentSystem Statement Witness Proof)
-    (relation : Statement → Witness → Bool) (extractor : StraightLineExtractor Statement Witness Proof)
+    (relation : Statement → Witness → Bool)
+    (extractor : StraightLineExtractor Statement Witness Proof)
     (adversary : KnowledgeSoundnessAdversary Statement Proof) (q : ℕ) : ℝ≥0∞ :=
   Pr{let ⟨won, adversaryCalls⟩ ←
-      runWithRandomPermutation (knowledgeSoundnessGame argumentSystem relation extractor adversary)}[
+      runWithRandomPermutation
+        (knowledgeSoundnessGame argumentSystem relation extractor adversary)}[
     won = true ∧ adversaryCalls ≤ q]
 
 /-- Straight-line knowledge soundness for `relation` with the extractor `extractor`, up to
 `bound`: for every adversary and every `q`, the knowledge-soundness advantage with at most `q`
 calls of `π` and `π⁻¹` is at most `bound q`. -/
 def KnowledgeSound (argumentSystem : ArgumentSystem Statement Witness Proof)
-    (relation : Statement → Witness → Bool) (extractor : StraightLineExtractor Statement Witness Proof)
+    (relation : Statement → Witness → Bool)
+    (extractor : StraightLineExtractor Statement Witness Proof)
     (bound : ℕ → ℝ≥0∞) : Prop :=
   ∀ (q : ℕ) (adversary : KnowledgeSoundnessAdversary Statement Proof),
     knowledgeSoundnessAdvantage argumentSystem relation extractor adversary q ≤ bound q

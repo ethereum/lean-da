@@ -54,7 +54,8 @@ those runs are not part of the event whose probability is bounded. -/
 def Correct (scheme : ErasureCodeCommitment Message Position Symbol Commitment State Opening)
     (failure : ℕ → ℝ≥0∞) : Prop :=
   ∀ (q : ℕ) (adversary : OracleComp RandomPermutationOracles (Message × Position)),
-    Pr{let ⟨accepted, adversaryCalls⟩ ← runWithRandomPermutation (correctnessGame scheme adversary)}[
+    Pr{let ⟨accepted, adversaryCalls⟩ ←
+        runWithRandomPermutation (correctnessGame scheme adversary)}[
       accepted = false ∧ adversaryCalls ≤ q] ≤ failure q
 
 end leanDA.Model

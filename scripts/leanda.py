@@ -2,31 +2,31 @@
 """Python reference implementation of leanDA, matching formal/Scheme/Spec.lean.
 
 Implements:
-- Binary extension fields K = GF(2)[t]/(t^64 + t^4 + t^3 + t + 1) and F = K[Y]/(Y^2 + t*Y + 1) = GF(2^128);
+- Binary extension fields K = GF(2)[t]/(t^64 + t^4 + t^3 + t + 1) and E = K[y]/(y^3 + y + 1) = GF(2^192);
 - Systematic rate-1/2 Reed-Solomon encoding over the standard additive domain via the additive NTT;
 - Domain-separated 7-level per-blob Merkle commitments (`compute_blob_merkle_root`) and cell openings;
-- Flat batch commitment (`compute_blob_batch_commitment`), two-challenge derivation
+- Flat batch commitment (`compute_blob_batch_commitment`), derivation of any number of challenges
   (`compute_leanda_challenges`), public input hash (`compute_blob_batch_public_input_hash`),
   and versioned hash (`blob_commitment_to_versioned_hash`);
 - Dual codeword construction (`dual_codeword`) and Reed-Solomon membership test
   (`verify_reed_solomon_relation`, `run_guest`).
 
-Requires `pycryptodome` for Keccak-256.
+Every hash is the first 40 bytes of SHAKE256 (`hashlib.shake_256`); no dependency outside the
+standard library.
 """
 
 from __future__ import annotations
 
+import hashlib
 import struct
 from typing import Sequence
-from Crypto.Hash import keccak as _crypto_keccak
 
 import scheme as S
 
 MASK64 = (1 << 64) - 1
-T_ELEM = 2  # t in K = GF(2)[t]/(t^64 + t^4 + t^3 + t + 1)
 
 
-# ---------------------------------------------------------------------------- K = GF(2^64) & F = GF(2^128)
+# ---------------------------------------------------------------------------- K = GF(2^64) & E = GF(2^192)
 
 def k_mul(a: int, b: int) -> int:
     """Product in K = GF(2)[t]/(t^64 + t^4 + t^3 + t + 1)."""
@@ -70,49 +70,48 @@ def k_inv(a: int) -> int:
     return k_pow(a, (1 << 64) - 2)
 
 
-def f_of_int(x: int) -> tuple[int, int]:
-    return (x & MASK64, (x >> 64) & MASK64)
+Symbol = tuple[int, int, int]
+E_ZERO: Symbol = (0, 0, 0)
+E_ONE: Symbol = (1, 0, 0)
 
 
-def f_to_int(x: tuple[int, int]) -> int:
-    return (x[0] & MASK64) | ((x[1] & MASK64) << 64)
+def e_add(a: Symbol, b: Symbol) -> Symbol:
+    return (a[0] ^ b[0], a[1] ^ b[1], a[2] ^ b[2])
 
 
-def f_add(a: tuple[int, int], b: tuple[int, int]) -> tuple[int, int]:
-    return (a[0] ^ b[0], a[1] ^ b[1])
+def e_mul(a: Symbol, b: Symbol) -> Symbol:
+    """Product in E = K[y]/(y^3 + y + 1): y^3 = y + 1, y^4 = y^2 + y."""
+    a0, a1, a2 = a
+    b0, b1, b2 = b
+    d0 = k_mul(a0, b0)
+    d1 = k_mul(a0, b1) ^ k_mul(a1, b0)
+    d2 = k_mul(a0, b2) ^ k_mul(a1, b1) ^ k_mul(a2, b0)
+    d3 = k_mul(a1, b2) ^ k_mul(a2, b1)
+    d4 = k_mul(a2, b2)
+    return (d0 ^ d3, d1 ^ d3 ^ d4, d2 ^ d4)
 
 
-def f_mul(a: tuple[int, int], b: tuple[int, int]) -> tuple[int, int]:
-    """Product in F = K[Y]/(Y^2 + t*Y + 1): Y^2 = t*Y + 1."""
-    a0, a1 = a
-    b0, b1 = b
-    p11 = k_mul(a1, b1)
-    lo = k_mul(a0, b0) ^ p11
-    hi = k_mul(a0, b1) ^ k_mul(a1, b0) ^ k_mul(T_ELEM, p11)
-    return (lo, hi)
+def e_sq(a: Symbol) -> Symbol:
+    return e_mul(a, a)
 
 
-def f_sq(a: tuple[int, int]) -> tuple[int, int]:
-    return f_mul(a, a)
+def e_pow(a: Symbol, exp: int) -> Symbol:
+    _require(isinstance(exp, int) and not isinstance(exp, bool) and exp >= 0, f"expected non-negative int exponent, got {exp!r}")
+    acc = E_ONE
+    base = a
+    while exp:
+        if exp & 1:
+            acc = e_mul(acc, base)
+        base = e_sq(base)
+        exp >>= 1
+    return acc
 
 
-def f_scale_k(a: tuple[int, int], k: int) -> tuple[int, int]:
-    return (k_mul(a[0], k), k_mul(a[1], k))
-
-
-def f_norm(a: tuple[int, int]) -> int:
-    """Field norm N_{F/K}(a0 + a1*Y) = a0^2 + t*a0*a1 + a1^2."""
-    a0, a1 = a
-    return k_mul(a0, a0) ^ k_mul(T_ELEM, k_mul(a0, a1)) ^ k_mul(a1, a1)
-
-
-def f_inv(a: tuple[int, int]) -> tuple[int, int]:
-    """Multiplicative inverse in F = K[Y]/(Y^2 + t*Y + 1) (with f_inv((0, 0)) = (0, 0))."""
-    if a == (0, 0):
-        return (0, 0)
-    n_inv = k_inv(f_norm(a))
-    a0, a1 = a
-    return (k_mul(a0 ^ k_mul(T_ELEM, a1), n_inv), k_mul(a1, n_inv))
+def e_inv(a: Symbol) -> Symbol:
+    """Multiplicative inverse in E by Fermat, a^(2^192 - 2) (with e_inv(0) = 0)."""
+    if a == E_ZERO:
+        return E_ZERO
+    return e_pow(a, (1 << 192) - 2)
 
 
 def _require(cond: bool, msg: str) -> None:
@@ -120,35 +119,33 @@ def _require(cond: bool, msg: str) -> None:
         raise ValueError(msg)
 
 
-def _check_symbol(sym: tuple[int, int]) -> tuple[int, int]:
-    if not (isinstance(sym, tuple) and len(sym) == 2):
-        raise ValueError(f"expected 2-tuple symbol, got {sym!r}")
-    a0, a1 = sym
-    if (
-        isinstance(a0, bool)
-        or isinstance(a1, bool)
-        or not isinstance(a0, int)
-        or not isinstance(a1, int)
-        or not (0 <= a0 <= MASK64 and 0 <= a1 <= MASK64)
-    ):
-        raise ValueError(f"non-canonical GF(2^64) limb in symbol {sym!r}")
-    return (a0, a1)
+def _check_symbol(sym: Symbol) -> Symbol:
+    if not (isinstance(sym, tuple) and len(sym) == 3):
+        raise ValueError(f"expected 3-tuple symbol, got {sym!r}")
+    for limb in sym:
+        if isinstance(limb, bool) or not isinstance(limb, int) or not (0 <= limb <= MASK64):
+            raise ValueError(f"non-canonical GF(2^64) limb in symbol {sym!r}")
+    return sym
 
 
-def f_to_bytes(a: tuple[int, int]) -> bytes:
-    a0, a1 = _check_symbol(a)
-    return struct.pack("<QQ", a0, a1)
+def e_to_bytes(a: Symbol) -> bytes:
+    return struct.pack("<QQQ", *_check_symbol(a))
 
 
-def f_from_bytes(b: bytes) -> tuple[int, int]:
-    _require(len(b) == 16, f"expected 16 bytes for F symbol, got {len(b)}")
-    return struct.unpack("<QQ", b)
+def e_from_bytes(b: bytes) -> Symbol:
+    _require(len(b) == S.SYMBOL_BYTES, f"expected {S.SYMBOL_BYTES} bytes for an E symbol, got {len(b)}")
+    return struct.unpack("<QQQ", b)
 
 
-# ---------------------------------------------------------------------------- Keccak-256
+# ---------------------------------------------------------------------------- The hash (SHAKE256)
 
-def keccak256(data: bytes) -> bytes:
-    return _crypto_keccak.new(digest_bits=256, data=data).digest()
+def shake256(data: bytes, n: int) -> bytes:
+    return hashlib.shake_256(data).digest(n)
+
+
+def hash_bytes(data: bytes) -> bytes:
+    """The hash: the first 40 bytes (320 bits) of SHAKE256."""
+    return shake256(data, S.DIGEST_BYTES)
 
 
 # ---------------------------------------------------------------------------- Additive NTT (LCH14)
@@ -227,31 +224,26 @@ _NTT_ROWS_K = _subspace_eval_rows(S.LOG_K)
 _NTT_ROWS_M = _subspace_eval_rows(S.LOG_M)
 
 
-def encode_row(blob: Sequence[tuple[int, int]]) -> list[tuple[int, int]]:
-    """Systematic rate-1/2 Reed-Solomon encoding of `2^13` F symbols into `2^14` F symbols."""
+def encode_row(blob: Sequence[Symbol]) -> list[Symbol]:
+    """Systematic rate-1/2 Reed-Solomon encoding of `2^13` E symbols into `2^14` E symbols, limb by
+    limb (the code is K-linear: domain points and Lagrange coefficients lie in K)."""
     _require(len(blob) == S.BLOB_SYMBOLS, f"expected {S.BLOB_SYMBOLS} payload symbols, got {len(blob)}")
     checked = [_check_symbol(sym) for sym in blob]
-    lo_in = [sym[0] for sym in checked]
-    hi_in = [sym[1] for sym in checked]
-    lo_coeff = additive_ntt_inverse(lo_in, S.LOG_K, _NTT_ROWS_K) + [0] * S.BLOB_SYMBOLS
-    hi_coeff = additive_ntt_inverse(hi_in, S.LOG_K, _NTT_ROWS_K) + [0] * S.BLOB_SYMBOLS
-    lo_cw = additive_ntt_forward(lo_coeff, S.LOG_M, _NTT_ROWS_M)
-    hi_cw = additive_ntt_forward(hi_coeff, S.LOG_M, _NTT_ROWS_M)
-    return list(zip(lo_cw, hi_cw))
+    limbs = []
+    for c in range(3):
+        coeff = additive_ntt_inverse([sym[c] for sym in checked], S.LOG_K, _NTT_ROWS_K) + [0] * S.BLOB_SYMBOLS
+        limbs.append(additive_ntt_forward(coeff, S.LOG_M, _NTT_ROWS_M))
+    return list(zip(*limbs))
 
 
 # ---------------------------------------------------------------------------- Per-blob Merkle & Batch
 
-def cell_to_bytes(cell: Sequence[tuple[int, int]]) -> bytes:
+def cell_to_bytes(cell: Sequence[Symbol]) -> bytes:
     _require(len(cell) == S.CELL_SYMBOLS, f"expected {S.CELL_SYMBOLS} cell symbols, got {len(cell)}")
-    out = bytearray(S.CELL_BYTES)
-    for i, sym in enumerate(cell):
-        a0, a1 = _check_symbol(sym)
-        struct.pack_into("<QQ", out, 16 * i, a0, a1)
-    return bytes(out)
+    return b"".join(e_to_bytes(sym) for sym in cell)
 
 
-def row_cells(row: Sequence[tuple[int, int]]) -> list[bytes]:
+def row_cells(row: Sequence[Symbol]) -> list[bytes]:
     _require(len(row) == S.CODEWORD_SYMBOLS, f"expected {S.CODEWORD_SYMBOLS} row symbols, got {len(row)}")
     return [
         cell_to_bytes(row[j * S.CELL_SYMBOLS : (j + 1) * S.CELL_SYMBOLS])
@@ -261,7 +253,7 @@ def row_cells(row: Sequence[tuple[int, int]]) -> list[bytes]:
 
 def hash_cell_leaf(cell_bytes: bytes) -> bytes:
     _require(len(cell_bytes) == S.CELL_BYTES, f"expected {S.CELL_BYTES} cell bytes, got {len(cell_bytes)}")
-    return keccak256(S.MERKLE_LEAF_DOMAIN_V1 + cell_bytes)
+    return hash_bytes(S.MERKLE_LEAF_DOMAIN_V1 + cell_bytes)
 
 
 def hash_merkle_node(left: bytes, right: bytes) -> bytes:
@@ -269,7 +261,7 @@ def hash_merkle_node(left: bytes, right: bytes) -> bytes:
         len(left) == S.DIGEST_BYTES and len(right) == S.DIGEST_BYTES,
         f"expected {S.DIGEST_BYTES}-byte Merkle nodes",
     )
-    return keccak256(S.MERKLE_NODE_DOMAIN_V1 + left + right)
+    return hash_bytes(S.MERKLE_NODE_DOMAIN_V1 + left + right)
 
 
 def _merkle_levels(leaves: Sequence[bytes]) -> list[list[bytes]]:
@@ -343,26 +335,23 @@ def encode_blob_commitments(roots: Sequence[bytes]) -> bytes:
 
 
 def compute_blob_batch_commitment(roots: Sequence[bytes]) -> bytes:
-    return keccak256(S.BLOB_BATCH_DOMAIN_V1 + encode_blob_commitments(roots))
+    return hash_bytes(S.BLOB_BATCH_DOMAIN_V1 + encode_blob_commitments(roots))
 
 
 def compute_leanda_challenge_seed(roots: Sequence[bytes]) -> bytes:
-    return keccak256(S.LEANDA_CHALLENGE_V1 + encode_blob_commitments(roots))
+    return hash_bytes(S.LEANDA_CHALLENGE_V1 + encode_blob_commitments(roots))
 
 
-def challenges_of_seed(seed: bytes) -> tuple[tuple[int, int], tuple[int, int]]:
-    _require(len(seed) == S.DIGEST_BYTES, f"expected {S.DIGEST_BYTES}-byte seed, got {len(seed)}")
-    return (f_from_bytes(seed[:16]), f_from_bytes(seed[16:]))
-
-
-def compute_leanda_challenges(roots: Sequence[bytes]) -> tuple[tuple[int, int], tuple[int, int]]:
-    return challenges_of_seed(compute_leanda_challenge_seed(roots))
+def compute_leanda_challenges(roots: Sequence[bytes], num_challenges: int) -> list[Symbol]:
+    """The first 24 * num_challenges bytes of SHAKE256 on the challenge input, 24 bytes per challenge."""
+    out = shake256(S.LEANDA_CHALLENGE_V1 + encode_blob_commitments(roots), S.SYMBOL_BYTES * num_challenges)
+    return [e_from_bytes(out[S.SYMBOL_BYTES * c : S.SYMBOL_BYTES * (c + 1)]) for c in range(num_challenges)]
 
 
 def compute_blob_batch_public_input_hash(roots: Sequence[bytes]) -> bytes:
     batch_com = compute_blob_batch_commitment(roots)
     seed = compute_leanda_challenge_seed(roots)
-    return keccak256(S.LEANDA_PUBLIC_INPUT_V1 + batch_com + seed)
+    return hash_bytes(S.LEANDA_PUBLIC_INPUT_V1 + batch_com + seed)
 
 
 def blob_commitment_to_versioned_hash(commitment: bytes) -> bytes:
@@ -372,35 +361,35 @@ def blob_commitment_to_versioned_hash(commitment: bytes) -> bytes:
 
 # ---------------------------------------------------------------------------- Dual Membership Test
 
-def dual_codeword(z: tuple[int, int]) -> list[tuple[int, int]]:
+def dual_codeword(z: Symbol) -> list[Symbol]:
     """L_z(x) = prod_{j=0}^{12} (1 + z^(2^j) * W_hat_j(x)) on the 2^14-point domain."""
     z = _check_symbol(z)
-    z_pows: list[tuple[int, int]] = [z]
+    z_pows: list[Symbol] = [z]
     for _ in range(S.LOG_K - 1):
-        z_pows.append(f_sq(z_pows[-1]))
+        z_pows.append(e_sq(z_pows[-1]))
 
-    coeffs: list[tuple[int, int]] = [(1, 0)]
+    coeffs: list[Symbol] = [E_ONE]
     for zp in z_pows:
-        coeffs = coeffs + [f_mul(c, zp) for c in coeffs]
+        coeffs = coeffs + [e_mul(c, zp) for c in coeffs]
     _require(len(coeffs) == S.BLOB_SYMBOLS, "internal dual codeword coefficient count mismatch")
 
-    lo_c = [c[0] for c in coeffs] + [0] * S.BLOB_SYMBOLS
-    hi_c = [c[1] for c in coeffs] + [0] * S.BLOB_SYMBOLS
-    lo_ev = additive_ntt_forward(lo_c, S.LOG_M, _NTT_ROWS_M)
-    hi_ev = additive_ntt_forward(hi_c, S.LOG_M, _NTT_ROWS_M)
-    return list(zip(lo_ev, hi_ev))
+    limbs = [
+        additive_ntt_forward([c[i] for c in coeffs] + [0] * S.BLOB_SYMBOLS, S.LOG_M, _NTT_ROWS_M)
+        for i in range(3)
+    ]
+    return list(zip(*limbs))
 
 
-def verify_reed_solomon_relation(z: tuple[int, int], row: Sequence[tuple[int, int]]) -> bool:
+def verify_reed_solomon_relation(z: Symbol, row: Sequence[Symbol]) -> bool:
     _require(len(row) == S.CODEWORD_SYMBOLS, f"expected {S.CODEWORD_SYMBOLS} row symbols, got {len(row)}")
     dual = dual_codeword(z)
-    acc = (0, 0)
+    acc = E_ZERO
     for d, x in zip(dual, row):
-        acc = f_add(acc, f_mul(d, _check_symbol(x)))
-    return acc == (0, 0)
+        acc = e_add(acc, e_mul(d, _check_symbol(x)))
+    return acc == E_ZERO
 
 
-def run_guest(roots: Sequence[bytes], blobs: Sequence[Sequence[tuple[int, int]]]) -> bool:
+def run_guest(roots: Sequence[bytes], blobs: Sequence[Sequence[Symbol]], num_challenges: int) -> bool:
     if len(roots) != len(blobs):
         return False
     if any(not isinstance(r, (bytes, bytearray)) or len(r) != S.DIGEST_BYTES for r in roots):
@@ -413,59 +402,63 @@ def run_guest(roots: Sequence[bytes], blobs: Sequence[Sequence[tuple[int, int]]]
     except ValueError:
         return False
     expected_batch = compute_blob_batch_commitment(checked_roots)
-    z0, z1 = compute_leanda_challenges(checked_roots)
+    challenges = compute_leanda_challenges(checked_roots, num_challenges)
     actual_roots = [compute_blob_merkle_root(row_cells(b)) for b in checked_blobs]
     if compute_blob_batch_commitment(actual_roots) != expected_batch:
         return False
-    return all(
-        verify_reed_solomon_relation(z0, b) and verify_reed_solomon_relation(z1, b)
-        for b in checked_blobs
-    )
+    return all(verify_reed_solomon_relation(z, b) for z in challenges for b in checked_blobs)
 
 
 # ---------------------------------------------------------------------------- Deterministic KATs (shared with formal/Tests/Vectors.lean)
 
 def _digest_of_lanes(lanes: Sequence[int]) -> bytes:
-    return struct.pack("<4Q", *lanes)
+    return struct.pack("<5Q", *lanes)
 
 
-KAT_ROOT0 = _digest_of_lanes([0xD1AA61AAEAA4800B, 0xEA67FE1C76286CD0, 0x3A2A939BC1B85D83, 0x62407A1BCA05F224])
-KAT_ROOT1 = _digest_of_lanes([0xA08FF1737DE289D0, 0x63CA22E5039F60D3, 0xF34A9B12889CFEDA, 0x5438A64A6C28469E])
-KAT_BATCH_COMMITMENT = _digest_of_lanes([0x5656781A41BA3C41, 0x94C4F4DBA6A069AB, 0xC6B4F7A4196AD695, 0xD80D1E7870D02B82])
-KAT_CHALLENGE_SEED = _digest_of_lanes([0x8CA1E4B5E0C69F45, 0x97D3E68075794F2A, 0x3270BB452476C28C, 0x4C548DA004681985])
-KAT_CHALLENGE0 = (0x8CA1E4B5E0C69F45, 0x97D3E68075794F2A)
-KAT_CHALLENGE1 = (0x3270BB452476C28C, 0x4C548DA004681985)
-KAT_PUBLIC_INPUT_HASH = _digest_of_lanes([0x8C775C98FC545ECD, 0x99A608AE5AD3EC2B, 0x05FE5CCCC42A8799, 0x8350265C9F90D1DC])
-KAT_VERSIONED_HASH0 = bytes([
-    0x02, 0x80, 0xA4, 0xEA, 0xAA, 0x61, 0xAA, 0xD1,
-    0xD0, 0x6C, 0x28, 0x76, 0x1C, 0xFE, 0x67, 0xEA,
-    0x83, 0x5D, 0xB8, 0xC1, 0x9B, 0x93, 0x2A, 0x3A,
-    0x24, 0xF2, 0x05, 0xCA, 0x1B, 0x7A, 0x40, 0x62,
-])
+def kat_blob0() -> list[Symbol]:
+    return [
+        ((i + 1) & MASK64, ((i * 7 + 3) ^ 0xA5A5) & MASK64, ((i * 11 + 5) ^ 0x5A5A) & MASK64)
+        for i in range(S.BLOB_SYMBOLS)
+    ]
+
+
+def kat_blob1() -> list[Symbol]:
+    return [((i * 13 + 5) & MASK64, (i * 3 + 11) & MASK64, (i * 17 + 19) & MASK64) for i in range(S.BLOB_SYMBOLS)]
+
+
+KAT_ROOT0 = _digest_of_lanes([0x846464FC8B4EFCB5, 0x994410EE1EC96312, 0xCA18638495DBF320, 0xC3EC366714B0CA24, 0xE0CB35B9DD01998E])
+KAT_ROOT1 = _digest_of_lanes([0x658C1567D0388C23, 0x0818502FD8E3A0E9, 0x79A3421FD667EAAB, 0x1C1D98F868F48930, 0xDB19846C50A53154])
+KAT_BATCH_COMMITMENT = _digest_of_lanes([0x4F4966AB79B412B3, 0x02F5B0312B0AE0D5, 0x56EDA2EA33F064F3, 0x05B98BC02732BD9F, 0xEB9C1754A8FE80E7])
+KAT_CHALLENGE_SEED = _digest_of_lanes([0x7745E8C0DA6F752B, 0xD246A529C1CE8113, 0x49B1080BCBEE8013, 0xDEB0CD67B5DA869B, 0x06A6D4D42785779D])
+KAT_CHALLENGE0 = (0x7745E8C0DA6F752B, 0xD246A529C1CE8113, 0x49B1080BCBEE8013)
+KAT_CHALLENGE1 = (0xDEB0CD67B5DA869B, 0x06A6D4D42785779D, 0xDC35288466B69956)
+KAT_PUBLIC_INPUT_HASH = _digest_of_lanes([0x2740DA2E0462EE87, 0x66DD94830795993D, 0xFEA201CC235E1415, 0xB296A1CF0AEC0B9D, 0x425666DAE37D0F21])
+KAT_VERSIONED_HASH0 = bytes.fromhex(
+    "02fc4e8bfc6464841263c91eee10449920f3db95846318ca24cab0146736ecc38e9901ddb935cbe0"
+)
 KAT_DUAL_SAMPLES = {
-    0: (0x0000000000000001, 0x0000000000000000),
-    1: (0x8CA1E4B5E0C69F44, 0x97D3E68075794F2A),
-    7: (0x99653656CBEDE39F, 0x123421B9E06D4756),
-    100: (0x06733987340A582D, 0x1698F749A3F9EB57),
-    8192: (0xDA7D1A32019C745C, 0x180420D7CABB58BC),
-    16383: (0x380C2DB71BCE0CA2, 0xC3F39B17B4FB9A15),
+    0: (0x0000000000000001, 0x0000000000000000, 0x0000000000000000),
+    1: (0x7745E8C0DA6F752A, 0xD246A529C1CE8113, 0x49B1080BCBEE8013),
+    7: (0x1EFBC06951B82565, 0x1DA6BBC8BD7FB0F1, 0x455FCAA3BBFD4024),
+    100: (0xF2E40653F884D582, 0x4C11F2574A91558C, 0x6B1464CFEA64B7E8),
+    8192: (0x6560C679B230B7E5, 0x61D718CC7E48C2AC, 0xB2893AFC0A3CB1B4),
+    16383: (0xA1B93202E7A14F70, 0xF9D277D204E63E30, 0x9913F387FB4AB0C6),
 }
 
 
 # ---------------------------------------------------------------------------- Self-test & KAT checks
 
 def self_test() -> None:
-    # 1. Field F = K[Y]/(Y^2 + t*Y + 1) arithmetic & invertibility checks
-    y = (0, 1)
-    _require(f_mul(y, y) == (1, T_ELEM), "Y^2 must equal t*Y + 1")
-    for a in [(1, 0), (0, 1), (0x123456789ABCDEF0, 0xFEDCBA9876543210), (0x5555, 0xAAAA)]:
-        inv_a = f_inv(a)
-        _require(f_mul(a, inv_a) == (1, 0), f"f_inv failed on {a}")
-    _require(f_inv((0, 0)) == (0, 0), "f_inv(0) must be 0")
+    # 1. Field E = K[y]/(y^3 + y + 1) arithmetic & invertibility checks
+    y = (0, 1, 0)
+    _require(e_mul(y, e_mul(y, y)) == (1, 1, 0), "y^3 must equal y + 1")
+    for a in [(1, 0, 0), (0, 1, 0), (0, 0, 1), (0x123456789ABCDEF0, 0xFEDCBA9876543210, 0x0F1E2D3C4B5A6978), (0x5555, 0xAAAA, 0x3333)]:
+        _require(e_mul(a, e_inv(a)) == E_ONE, f"e_inv failed on {a}")
+    _require(e_inv(E_ZERO) == E_ZERO, "e_inv(0) must be 0")
 
     # 2. Systematicity + 7-level Merkle opening + versioned hash + deterministic KATs
-    blob0 = [((i + 1) & MASK64, ((i * 7 + 3) ^ 0xA5A5) & MASK64) for i in range(S.BLOB_SYMBOLS)]
-    blob1 = [(((i * 13 + 5) & MASK64), ((i * 3 + 11) & MASK64)) for i in range(S.BLOB_SYMBOLS)]
+    blob0 = kat_blob0()
+    blob1 = kat_blob1()
     cw0 = encode_row(blob0)
     cw1 = encode_row(blob1)
     _require(cw0[: S.BLOB_SYMBOLS] == blob0, "encode_row must be systematic")
@@ -479,7 +472,8 @@ def self_test() -> None:
     _require(root1 == KAT_ROOT1, "root1 diverged from KAT_ROOT1")
     _require(compute_blob_batch_commitment([root0, root1]) == KAT_BATCH_COMMITMENT, "batch commitment KAT mismatch")
     _require(compute_leanda_challenge_seed([root0, root1]) == KAT_CHALLENGE_SEED, "challenge seed KAT mismatch")
-    _require(compute_leanda_challenges([root0, root1]) == (KAT_CHALLENGE0, KAT_CHALLENGE1), "challenges KAT mismatch")
+    _require(compute_leanda_challenges([root0, root1], 2) == [KAT_CHALLENGE0, KAT_CHALLENGE1], "challenges KAT mismatch")
+    _require(compute_leanda_challenges([root0, root1], 7)[:2] == [KAT_CHALLENGE0, KAT_CHALLENGE1], "challenges must extend")
     _require(compute_blob_batch_public_input_hash([root0, root1]) == KAT_PUBLIC_INPUT_HASH, "public input hash KAT mismatch")
 
     dual0 = dual_codeword(KAT_CHALLENGE0)
@@ -494,35 +488,35 @@ def self_test() -> None:
         _require(not verify_cell(root0, col, tampered, path), "tampered cell verified")
         _require(not verify_cell(root0, col ^ 1, cells0[col], path), "wrong column verified")
         _require(not verify_cell(root0, col, cells0[col], path[:-1]), "short path verified")
-        _require(not verify_cell(root0, col, cells0[col], path + [b"\x00" * 32]), "long path verified")
+        _require(not verify_cell(root0, col, cells0[col], path + [b"\x00" * S.DIGEST_BYTES]), "long path verified")
 
     vh0 = blob_commitment_to_versioned_hash(root0)
     _require(vh0 == KAT_VERSIONED_HASH0, "versioned hash KAT mismatch")
     _require(vh0[0] == S.PQ_VERSION and vh0[1:] == root0[1:], "versioned hash format mismatch")
 
-    # 3. Empty batch, 1-blob batch, and 2-blob batch relation checks
-    _require(run_guest([], []), "empty batch failed")
-    _require(run_guest([root0], [cw0]), "1-blob batch failed")
-    _require(run_guest([root0, root1], [cw0, cw1]), "2-blob batch failed")
+    # 3. Empty batch, 1-blob batch, and 2-blob batch relation checks, with 2 and 3 challenges
+    _require(run_guest([], [], 2), "empty batch failed")
+    _require(run_guest([root0], [cw0], 2), "1-blob batch failed")
+    _require(run_guest([root0, root1], [cw0, cw1], 3), "2-blob batch failed")
 
     # 4. Non-codeword, declared-root mismatch, and malformed-input rejection (must hold even under python3 -O)
     bad_cw0 = list(cw0)
-    bad_cw0[100] = (bad_cw0[100][0] ^ 1, bad_cw0[100][1])
+    bad_cw0[100] = (bad_cw0[100][0] ^ 1, bad_cw0[100][1], bad_cw0[100][2])
     bad_root0 = compute_blob_merkle_root(row_cells(bad_cw0))
-    _require(not run_guest([bad_root0], [bad_cw0]), "non-codeword accepted")
-    _require(not run_guest([root1], [cw0]), "declared-root mismatch on valid codeword accepted")
-    _require(not run_guest([root0, bad_root0], [cw0, bad_cw0]), "partially invalid batch accepted")
-    _require(not run_guest([root0], [[]]), "empty row accepted")
-    _require(not run_guest([root0], [cw0 + [(0, 0)]]), "overlong row accepted")
-    _require(not run_guest([root0[:31]], [cw0]), "short root accepted")
-    _require(not run_guest(["a" * S.DIGEST_BYTES], [cw0]), "non-bytes root accepted")  # type: ignore[list-item]
+    _require(not run_guest([bad_root0], [bad_cw0], 1), "non-codeword accepted")
+    _require(not run_guest([root1], [cw0], 1), "declared-root mismatch on valid codeword accepted")
+    _require(not run_guest([root0, bad_root0], [cw0, bad_cw0], 1), "partially invalid batch accepted")
+    _require(not run_guest([root0], [[]], 1), "empty row accepted")
+    _require(not run_guest([root0], [cw0 + [E_ZERO]], 1), "overlong row accepted")
+    _require(not run_guest([root0[:31]], [cw0], 1), "short root accepted")
+    _require(not run_guest(["a" * S.DIGEST_BYTES], [cw0], 1), "non-bytes root accepted")  # type: ignore[list-item]
     bad_limb_cw0 = list(cw0)
-    bad_limb_cw0[0] = (1 << 64, 0)
-    _require(not run_guest([root0], [bad_limb_cw0]), "non-canonical limb accepted")
+    bad_limb_cw0[0] = (1 << 64, 0, 0)
+    _require(not run_guest([root0], [bad_limb_cw0], 1), "non-canonical limb accepted")
     bool_limb_cw0 = list(cw0)
     _require(bool_limb_cw0[0][0] == 1, "expected cw0[0][0] == 1 for isolated bool-limb test")
-    bool_limb_cw0[0] = (True, bool_limb_cw0[0][1])  # type: ignore[assignment]
-    _require(not run_guest([root0], [bool_limb_cw0]), "bool limb accepted")
+    bool_limb_cw0[0] = (True, bool_limb_cw0[0][1], bool_limb_cw0[0][2])  # type: ignore[assignment]
+    _require(not run_guest([root0], [bool_limb_cw0], 1), "bool limb accepted")
     path0 = compute_cell_path(cells0, 0)
     _require(not verify_cell("a" * S.DIGEST_BYTES, 0, cells0[0], path0), "non-bytes commitment accepted")  # type: ignore[arg-type]
     _require(not verify_cell(root0, 0, "a" * S.CELL_BYTES, path0), "non-bytes cell accepted")  # type: ignore[arg-type]

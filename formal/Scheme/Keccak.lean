@@ -3,13 +3,14 @@ module
 /-!
 # Keccak
 
-Keccak-f[1600] and Keccak-256 over any permutation of its state, in any monad (`keccak256With`),
-and instantiated over Keccak-f[1600] (`keccak256`). Every party hashes with Keccak-256 over the
-permutation it is given (`π` in `Model/RandomPermutationModel.lean`). The permutation's state is
-one type throughout, `KeccakState`: `25` lanes of `64` bits, lane `x + 5y` at index `x + 5y`.
+Keccak-f[1600] and SHAKE256 over any permutation of its state, in any monad (`shake256With`), its
+first `40` bytes the hash (`hashWith`, over Keccak-f[1600] `hashKeccak`). Every party hashes with
+SHAKE256 over the permutation it is given (`π` in `Model/RandomPermutationModel.lean`). The
+permutation's state is one type throughout, `KeccakState`: `25` lanes of `64` bits, lane `x + 5y`
+at index `x + 5y`.
 
-The hash is Keccak-256 as Ethereum computes it: rate `136` bytes, the message padded with
-`0x01 ‖ 0^* ‖ 0x80` (FIPS 202's SHA3-256 would put `0x06` first).
+SHAKE256 is FIPS 202's: rate `136` bytes (capacity `512` bits), the message padded with
+`0x1F ‖ 0^* ‖ 0x80`. A hash is its first `320` bits, for `160`-bit collision resistance.
 -/
 
 @[expose] public section
@@ -84,18 +85,19 @@ namespace LeanVM.Protocol
 
 open LeanVM.Parameters LeanVM.Semantics
 
-/-- A Keccak-256 digest: its `32` bytes as four little-endian 64-bit words, the first four lanes of
-the last state. -/
-abbrev Digest256 := Vector UInt64 4
+/-- A digest: the first `40` bytes (`320` bits) of SHAKE256's output, as five little-endian 64-bit
+words, the first five lanes of the last state. -/
+abbrev Digest := Vector UInt64 5
 
 namespace KeccakHash
 
-/-! ### Keccak-256 -/
+/-! ### SHAKE256 -/
 
 /-- The rate: a block is `136` bytes, `17` lanes. -/
 def rate : Nat := 136
 
-def padFirst : UInt8 := 0x01
+/-- The first padding byte: SHAKE256's domain bits `1111` and the first bit of `pad10*1`. -/
+def padFirst : UInt8 := 0x1F
 
 def padLast : UInt8 := 0x80
 
@@ -125,9 +127,12 @@ def absorbWith : (wholeBlockCount : Nat) → KeccakState → List UInt8 → m Ke
     let state ← absorbBlockWith π state (data.take rate)
     absorbWith wholeBlockCount state (data.drop rate)
 
-def keccak256With (data : List UInt8) : m Digest256 := do
+/-- **The hash**: the first `40` bytes of SHAKE256 on `data`, the first five lanes of the state
+after absorbing `data`. -/
+def hashWith (data : List UInt8) : m Digest := do
   let state ← absorbWith π (data.length / rate) (Vector.replicate 25 0) data
-  pure #v[Keccak.lane state 0, Keccak.lane state 1, Keccak.lane state 2, Keccak.lane state 3]
+  pure #v[Keccak.lane state 0, Keccak.lane state 1, Keccak.lane state 2, Keccak.lane state 3,
+    Keccak.lane state 4]
 
 /-- The output lanes of the sponge from `state`, in `blockCount + 1` blocks: each block is the first
 `17` lanes of the state (the rate), and `π` permutes the state between two blocks. -/
@@ -138,25 +143,25 @@ def squeezeWith : (blockCount : Nat) → KeccakState → m (List UInt64)
     let rest ← squeezeWith blockCount next
     pure ((List.range 17).map (Keccak.lane state) ++ rest)
 
-/-- Keccak-256 with a longer output: the first `laneCount` output lanes of the sponge of Keccak-256
-(the same rate, capacity and padding) on `data`. The first four lanes are `keccak256With π data`;
-each further `17` lanes cost one more call of `π`. -/
-def keccakLanesWith (laneCount : Nat) (data : List UInt8) : m (List UInt64) := do
+/-- **SHAKE256**: the first `laneCount` output lanes (`8 * laneCount` bytes) on `data`. The first
+five lanes are `hashWith π data`; each further `17` lanes cost one more call of `π`. -/
+def shake256With (laneCount : Nat) (data : List UInt8) : m (List UInt64) := do
   let state ← absorbWith π (data.length / rate) (Vector.replicate 25 0) data
   let lanes ← squeezeWith π ((laneCount - 1) / 17) state
   pure (lanes.take laneCount)
 
 end With
 
-def keccak256 (data : List UInt8) : Digest256 :=
-  Id.run (keccak256With (fun s ↦ pure (keccakF1600 s)) data)
+/-- The hash over Keccak-f[1600]. -/
+def hashKeccak (data : List UInt8) : Digest :=
+  Id.run (hashWith (fun s ↦ pure (keccakF1600 s)) data)
 
 /-! ### Bytes of words and digests -/
 
 def wordBytes (w : UInt64) : List UInt8 :=
   (List.range 8).map fun k ↦ (w >>> (8 * k).toUInt64).toUInt8
 
-def digestBytes (digest : Digest256) : List UInt8 := digest.toList.flatMap wordBytes
+def digestBytes (digest : Digest) : List UInt8 := digest.toList.flatMap wordBytes
 
 end KeccakHash
 
