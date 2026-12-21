@@ -8,7 +8,7 @@ Checks:
 - formal/Scheme/Spec.lean parameters and domain separation tags match scripts/scheme.py;
 - formal/StatementsCheck.lean matches scripts/StatementsCheck.lean.in + scripts/scheme.py;
 - formal/comparator.json matches the headline theorems in formal/AxiomsCheck.lean and formal/Challenge.lean;
-- every library module under formal/{Scheme,Model,Statements,Proof} is imported in formal/leanDA.lean's closure;
+- every library module under formal/{Scheme,Model,Reductions,Statements,Proof} is imported in formal/leanDA.lean's closure;
 - formal/lakefile.toml and formal/**/*.lean do not enable debug.skipKernelTC;
 - README.md parameter and cost rows match scripts/scheme.py;
 - scripts/leanda.py self-tests pass and match formal/Tests/Vectors.lean, and Python's SHAKE256
@@ -62,12 +62,6 @@ def fmt_byte_list(bs):
 
 
 figures = {
-    "POSITION_BINDING_EXP": S.POSITION_BINDING_EXP,
-    "POSITION_BINDING_OVERHEAD": S.POSITION_BINDING_OVERHEAD,
-    "MEMBERSHIP_LINEAR_EXP": S.MEMBERSHIP_LINEAR_EXP,
-    "MEMBERSHIP_QUAD_EXP": S.MEMBERSHIP_QUAD_EXP,
-    "VERIFY_CELL_PERMS": S.VERIFY_CELL_PERMS,
-    "BLOB_ROOT_PERMS": S.BLOB_ROOT_PERMS,
     "PARAMETERS": (
         "".join(f"example : LeanDa.{k} = {v} := rfl\n" for k, v in parameters.items())
         + f"example : LeanDa.pqVersion = 0x{S.PQ_VERSION:02x} := rfl\n"
@@ -178,11 +172,11 @@ for thm in comp_theorems:
         f"formal/Challenge.lean is missing `theorem {short}` from formal/comparator.json",
     )
 
-# Check that every library module under formal/{Scheme,Model,Statements,Proof} is reachable
+# Check that every library module under formal/{Scheme,Model,Reductions,Statements,Proof} is reachable
 # from formal/leanDA.lean so no module built by `lake build` can escape AxiomsCheck.
 def _check_library_import_closure():
     formal_dir = os.path.join(ROOT, "formal")
-    lib_roots = ("Scheme", "Model", "Statements", "Proof")
+    lib_roots = ("Scheme", "Model", "Reductions", "Statements", "Proof")
     all_mods = set()
     for root_name in lib_roots:
         for dirpath, _, filenames in os.walk(os.path.join(formal_dir, root_name)):
