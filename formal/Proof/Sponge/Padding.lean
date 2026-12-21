@@ -217,15 +217,6 @@ theorem shakePad_injective (hd : d ≤ 17) : Function.Injective (shakePad d) := 
     omega
   exact padBlocks_injective hd _ data data' rfl hn.symm (by simpa [shakePad, hn] using e)
 
-variable (d)
-
-open Classical in
-/-- **SHAKE256's padding**, with the decoder that inverts it on its image. -/
-noncomputable def shakePadding : Padding (List UInt8) (Block d) :=
-  ⟨shakePad d, fun β ↦ if h : ∃ data, shakePad d data = β then some h.choose else none⟩
-
-variable {d}
-
 theorem shakePadding_pad : (shakePadding d).pad = shakePad d := rfl
 
 /-- SHAKE256's padding is lawful. -/

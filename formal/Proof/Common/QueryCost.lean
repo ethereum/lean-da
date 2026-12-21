@@ -1,6 +1,6 @@
 module
 
-public import Proof.Common.RandomPermutation
+public import Reductions.Common
 
 @[expose] public section
 

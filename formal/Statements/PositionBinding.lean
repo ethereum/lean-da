@@ -2,7 +2,7 @@ module
 
 public import Model.PositionBinding
 public import Model.CollisionResistance
-public import Scheme.Reductions
+public import Reductions.PositionBinding
 import Proof.PositionBinding
 
 @[expose] public section
@@ -12,10 +12,11 @@ import Proof.PositionBinding
 
 For every batch size `r`, every number of challenges `numChallenges` and every argument system, an
 adversary that opens a position of a LeanDA commitment to two different cells wins at most as often
-as its explicit reduction `LeanDa.positionBindingReduction` (`Scheme/Reductions.lean`) finds a
-collision of the deployed hash `hashKeccak` (the first 40 bytes of SHAKE256 over Keccak-f[1600]).
-The reduction runs the adversary once, answering its calls of `π` and `π⁻¹` with the lazily sampled
-random permutation, then hashes the inputs of the two Merkle paths of the adversary's output.
+as its explicit reduction `LeanDa.positionBindingReduction` (`Reductions/PositionBinding.lean`)
+finds a collision of the deployed hash `hashKeccak` (the first 40 bytes of SHAKE256 over
+Keccak-f[1600]). The reduction runs the adversary once, answering its calls of `π` and `π⁻¹` with
+the lazily sampled random permutation, then hashes the inputs of the two Merkle paths of the
+adversary's output.
 -/
 
 namespace leanDA

@@ -1,7 +1,6 @@
 module
 
 public import Proof.CommittedSoundness.Defs
-public import VCVio.CryptoFoundations.ReplayFork
 
 @[expose] public section
 
@@ -14,6 +13,8 @@ replay fork can rewind (after fv-pq-da, `CommittedSoundness/Fork.lean`, and VCVi
 queries the challenge oracle, caches its answer and appends the commitment to a miss log. The run
 queries the oracle once more on the adversary's commitment, so its challenge is cached and its
 first miss is in the log. The fork point is the position of that first miss, when the run wins.
+The run (`runTrace`) and the fork point (`forkPoint`) are defined in
+`Reductions/CommittedSoundness.lean`; this file proves their properties.
 -/
 
 open OracleComp OracleSpec
@@ -22,30 +23,6 @@ open scoped ENNReal
 namespace LeanDa.CommittedSoundness
 
 variable {Vec Com L : Type}
-
-/-- Coins and one counted challenge oracle. -/
-abbrev wrappedSpec (L : Type) : OracleSpec (ℕ ⊕ Unit) := unifSpec + (Unit →ₒ L)
-
-/-- The simulator's state: the random oracle's cache and the list of cache misses. -/
-abbrev SimState (Com L : Type) : Type := (Com →ₒ L).QueryCache × List Com
-
-/-- Coins forwarded. -/
-def unifForward (Com L : Type) :
-    QueryImpl unifSpec (StateT (SimState Com L) (OracleComp (wrappedSpec L))) :=
-  fun i ↦ (wrappedSpec L).query (Sum.inl i)
-
-/-- The caching random oracle: a hit returns the cached answer; a miss queries the challenge
-oracle, caches the answer and logs the commitment. -/
-def roImpl (Com L : Type) [DecidableEq Com] :
-    QueryImpl (Com →ₒ L) (StateT (SimState Com L) (OracleComp (wrappedSpec L))) :=
-  fun com ↦ do
-    let (cache, log) ← get
-    match cache com with
-    | some v => pure v
-    | none =>
-        let v ← (wrappedSpec L).query (Sum.inr ())
-        set (cache.cacheQuery com v, log ++ [com])
-        pure v
 
 theorem roImpl_run_hit [DecidableEq Com] {com : Com} {cache : (Com →ₒ L).QueryCache}
     {log : List Com} {v : L} (h : cache com = some v) :
@@ -61,42 +38,7 @@ theorem roImpl_run_miss [DecidableEq Com] {com : Com} {cache : (Com →ₒ L).Qu
     bind_assoc, StateT.run_monadLift]
   rfl
 
-/-- The record of one run. -/
-structure Trace (Com L Vec : Type) where
-  /-- The adversary's commitment. -/
-  com : Com
-  /-- The adversary's vector. -/
-  vec : Vec
-  /-- The challenge of the commitment. -/
-  chal : L
-  /-- The final cache. -/
-  roCache : (Com →ₒ L).QueryCache
-  /-- The cache misses, oldest first. -/
-  queryLog : List Com
-  /-- Whether the run wins. -/
-  win : Bool
-
-variable (code : Set Vec) [DecidablePred (· ∈ code)] [DecidableEq Com]
-  (commit : Vec → Com) (checker : CodeChecker Vec L)
-
-/-- The run through the caching simulator, recorded. -/
-def runTrace (adversary : Adversary Com L Vec) : OracleComp (wrappedSpec L) (Trace Com L Vec) := do
-  let (out, st) ← StateT.run
-    (simulateQ (unifForward Com L + roImpl Com L) (withChallenge adversary)) (∅, [])
-  pure { com := out.1, vec := out.2.1, chal := out.2.2, roCache := st.1, queryLog := st.2,
-         win := winOn code commit checker out }
-
-variable {code commit checker}
-
-/-- The fork point: the position of the first miss on the commitment, when the run wins and the
-position is within the budget `Q`. -/
-def forkPoint (Q : ℕ) (trace : Trace Com L Vec) : Option (Fin (Q + 1)) :=
-  if trace.win then
-    if trace.com ∈ trace.queryLog then
-      let idx := trace.queryLog.findIdx (· == trace.com)
-      if hidx : idx < Q + 1 then some ⟨idx, hidx⟩ else none
-    else none
-  else none
+variable [DecidableEq Com]
 
 theorem win_of_forkPoint_eq_some {Q : ℕ} {trace : Trace Com L Vec} {s : Fin (Q + 1)}
     (hs : forkPoint Q trace = some s) : trace.win = true := by

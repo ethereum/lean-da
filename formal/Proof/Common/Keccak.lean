@@ -1,7 +1,7 @@
 module
 
 public import Proof.Common.Transfer
-public import Proof.Common.Defs
+public import Reductions.Sponge.Basic
 
 /-!
 # Keccak-256 in the random-permutation model

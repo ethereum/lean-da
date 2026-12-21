@@ -1,7 +1,7 @@
 module
 
 public import Proof.Common.Indiff
-public import Proof.Common.Defs
+public import Reductions.Sponge.Basic
 
 @[expose] public section
 

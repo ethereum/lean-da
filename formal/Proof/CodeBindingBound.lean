@@ -36,15 +36,6 @@ variable (argumentSystem : ArgumentSystem (Statement numChallenges) (Fin r → R
 variable (adversary : SchemeCodeBindingAdversary r Proof)
 variable (extractor : StraightLineExtractor (Statement numChallenges) (Fin r → Row) Proof)
 
-/-- **The membership collision reduction**: rewind the committed soundness adversary at its query
-of the commitment, and return `blobsCollision` of the two blob vectors. -/
-noncomputable def membershipCollisionReduction (hd : 3 * numChallenges ≤ 17) (q : ℕ) :
-    ProbComp (List UInt8 × List UInt8) :=
-  (fun vv ↦ blobsCollision vv.1 vv.2) <$>
-    CommittedSoundness.forkCollisionReduction (codewords r) blobsInput
-      (batchChecker r numChallenges) (csAdversary adversary extractor hd q)
-      (q + challengeCalls numChallenges r)
-
 /-- Solving the forking inequality: if `x (x / q - c) ≤ B` for `x ≤ 1` and a finite nonzero `q`,
 then `x² ≤ q (B + c)`. -/
 theorem sq_le_of_forking {x q c B : ℝ≥0∞} (hx : x ≤ 1) (hq0 : q ≠ 0) (hqt : q ≠ ∞)
@@ -67,20 +58,20 @@ theorem sq_le_of_forking {x q c B : ℝ≥0∞} (hx : x ≤ 1) (hq0 : q ≠ 0) (
 `(q + challengeCalls + 1) (ε_coll + checkError + 2^-(192 n))`.** -/
 theorem game_sq_le (hd : 3 * numChallenges ≤ 17) (q : ℕ) :
     Pr{let b ← CommittedSoundness.game (codewords r) blobsInput (batchChecker r numChallenges)
-        (csAdversary adversary extractor hd q)}[b = true] ^ 2 ≤
+        (csAdversary adversary extractor q)}[b = true] ^ 2 ≤
       ((q + challengeCalls numChallenges r : ℕ) + 1 : ℝ≥0∞) *
-        (collisionAdvantage hashKeccak (membershipCollisionReduction adversary extractor hd q) +
+        (collisionAdvantage hashKeccak (membershipCollisionReduction adversary extractor q) +
           checkError numChallenges + (2 ^ (192 * numChallenges) : ℝ≥0∞)⁻¹) := by
   have hfork := CommittedSoundness.forking_bound (codewords r) blobsInput
-    (batchChecker r numChallenges) (csAdversary adversary extractor hd q)
+    (batchChecker r numChallenges) (csAdversary adversary extractor q)
     (q + challengeCalls numChallenges r)
     (δ := checkError numChallenges)
     (batchChecker_sound r numChallenges) (hashQueryBound_csAdversary adversary extractor hd q)
   have hcoll : Pr{let vv ← (CommittedSoundness.forkCollisionReduction (codewords r) blobsInput
-      (batchChecker r numChallenges) (csAdversary adversary extractor hd q)
+      (batchChecker r numChallenges) (csAdversary adversary extractor q)
       (q + challengeCalls numChallenges r))}[
         CommittedSoundness.CommitCollision blobsInput vv] ≤
-      collisionAdvantage hashKeccak (membershipCollisionReduction adversary extractor hd q) := by
+      collisionAdvantage hashKeccak (membershipCollisionReduction adversary extractor q) := by
     rw [collisionAdvantage, membershipCollisionReduction, prEvent_map]
     refine prEvent_mono _ _ _ fun vv hvv ↦ ?_
     obtain ⟨h1, h2⟩ := collides_blobsCollision hvv
@@ -110,7 +101,7 @@ theorem codeBindingAdvantage_sq_le (hd : 3 * numChallenges ≤ 17) (q : ℕ) :
           collisionAdvantage hashKeccak (cellCollisionReduction numChallenges adversary extractor) +
           ((q + 2 * challengeCalls numChallenges r) ^ 2 : ℝ≥0∞) / 2 ^ 509)) ^ 2 ≤
       ((q + challengeCalls numChallenges r : ℕ) + 1 : ℝ≥0∞) *
-        (collisionAdvantage hashKeccak (membershipCollisionReduction adversary extractor hd q) +
+        (collisionAdvantage hashKeccak (membershipCollisionReduction adversary extractor q) +
           checkError numChallenges + (2 ^ (192 * numChallenges) : ℝ≥0∞)⁻¹) := by
   refine le_trans ?_ (game_sq_le adversary extractor hd q)
   refine pow_le_pow_left' ?_ 2
@@ -123,7 +114,7 @@ theorem codeBindingAdvantage_sq_le (hd : 3 * numChallenges ≤ 17) (q : ℕ) :
             (batchCollisionReduction numChallenges adversary extractor) +
           collisionAdvantage hashKeccak (cellCollisionReduction numChallenges adversary extractor) +
           (Pr{let b ← (CommittedSoundness.game (codewords r) blobsInput
-              (batchChecker r numChallenges) (csAdversary adversary extractor hd q))}[b = true] +
+              (batchChecker r numChallenges) (csAdversary adversary extractor q))}[b = true] +
             ((q + 2 * challengeCalls numChallenges r) ^ 2 : ℝ≥0∞) / 2 ^ 509) := by gcongr
     _ = _ := by ac_rfl
 

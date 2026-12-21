@@ -1,6 +1,6 @@
 module
 
-public import Scheme.Reductions
+public import Reductions.CodeBinding
 public import Mathlib.Tactic.NormNum
 public import Mathlib.Tactic.Ring
 

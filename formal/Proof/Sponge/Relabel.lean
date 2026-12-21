@@ -102,11 +102,6 @@ variable {S₁ S₂ : Type} [Fintype S₁] [DecidableEq S₁] [SampleableType S�
 def logMap (f : S₂ → S₁) (E : PermutationEdges S₂) : PermutationEdges S₁ :=
   E.map fun p ↦ (f p.1, f p.2)
 
-/-- A query read through `e`. -/
-def mapQ (e : S₁ ≃ S₂) : PermutationQuery S₁ → PermutationQuery S₂
-  | .forward x => .forward (e x)
-  | .inverse y => .inverse (e y)
-
 omit [Fintype S₁] [SampleableType S₁] [Fintype S₂] [SampleableType S₂] in
 theorem fwdLookup_logMap (e : S₁ ≃ S₂) (E : PermutationEdges S₂) (x : S₁) :
     forwardLookup (logMap e.symm E) x = (forwardLookup E (e x)).map e.symm := by
@@ -240,18 +235,15 @@ theorem fwd_rel (x : State d) :
   rw [StateT.run_map]
   exact h
 
-/-- **A game of the model with its permutation queries read on the split state**: coins and the
-hash as they are, a query `π x` or `π⁻¹ y` the query on the split `x` or `y`, its answer read back
-on lanes. -/
-def relabel : QueryImpl (HSpec d) (OracleComp (dSpec (List UInt8) (Out d) (State d)))
-  | .inl n => liftM ((dSpec (List UInt8) (Out d) (State d)).query (.inl n))
-  | .inr (.inl m) => liftM ((dSpec (List UInt8) (Out d) (State d)).query (.inr (.inl m)))
-  | .inr (.inr q) => ofState d <$>
-      liftM ((dSpec (List UInt8) (Out d) (State d)).query (.inr (.inr (mapQ (stateEquiv hd) q))))
+/-- `relabel` reads a permutation query through the bijection `stateEquiv`. -/
+theorem relabel_permutation (q : PermutationQuery KeccakState) :
+    (relabel (d := d) (.inr (.inr q)) : OracleComp (dSpec (List UInt8) (Out d) (State d)) _) =
+      ofState d <$> liftM ((dSpec (List UInt8) (Out d) (State d)).query
+        (.inr (.inr (mapQ (stateEquiv hd) q)))) := rfl
 
 /-- Each query of the model is its query on the split state, the edges read on lanes. -/
 theorem relabel_step (t : (HSpec d).Domain) (s : PermutationEdges (State d)) :
-    Prod.map id (projLog hd) <$> ((realImpl (shakePadding d) iv ∘ₛ relabel hd) t).run s =ᵈ
+    Prod.map id (projLog hd) <$> ((realImpl (shakePadding d) iv ∘ₛ relabel) t).run s =ᵈ
       (hImpl d t).run (projLog hd s) := by
   rcases t with n | m | q
   · simp only [QueryImpl.apply_compose, relabel, simulateQ_spec_query, realImpl, hImpl]
@@ -267,11 +259,12 @@ theorem relabel_step (t : (HSpec d).Domain) (s : PermutationEdges (State d)) :
     rw [StateT.run_map, Functor.map_map]
     exact h
 
+include hd in
 /-- **A game of the model is the real world's game on the split state**: against the lazily
 sampled permutations, they have one distribution. -/
 theorem runH_relabel {α : Type} (G : OracleComp (HSpec d) α) :
-    runH d G =ᵈ realGame (shakePadding d) iv (simulateQ (relabel hd) G) := by
-  have h := map_run_simulateQ_evalDistEq_of_inv (realImpl (shakePadding d) iv ∘ₛ relabel hd)
+    runH d G =ᵈ realGame (shakePadding d) iv (simulateQ relabel G) := by
+  have h := map_run_simulateQ_evalDistEq_of_inv (realImpl (shakePadding d) iv ∘ₛ relabel)
     (hImpl d) (fun _ ↦ True) (projLog hd) (fun _ _ _ _ _ ↦ trivial)
     (fun t s _ ↦ relabel_step hd t s) G [] trivial
   have h2 := h.map Prod.fst
@@ -283,7 +276,7 @@ theorem runH_relabel {α : Type} (G : OracleComp (HSpec d) α) :
 the `⌊n / 136⌋ + 1` blocks of its padding. -/
 theorem queryCostAtMost_relabel {α : Type} {G : OracleComp (HSpec d) α} {Q : ℕ}
     (h : QueryCostAtMost G (hashCost d) Q) :
-    QueryCostAtMost (simulateQ (relabel hd) G) (queryCost (Dg := Out d) (shakePadding d)) Q := by
+    QueryCostAtMost (simulateQ relabel G) (queryCost (Dg := Out d) (shakePadding d)) Q := by
   induction G using OracleComp.inductionOn generalizing Q with
   | pure a => trivial
   | query_bind t k ih =>
@@ -291,10 +284,10 @@ theorem queryCostAtMost_relabel {α : Type} {G : OracleComp (HSpec d) α} {Q : �
     rw [simulateQ_query_bind]
     rcases t with n | m | q
     · change QueryCostAtMost (liftM ((dSpec (List UInt8) (Out d) (State d)).query (.inl n)) >>=
-        fun u ↦ simulateQ (relabel hd) (k u)) _ Q
+        fun u ↦ simulateQ relabel (k u)) _ Q
       exact (isWeightBound_query_bind_iff _ _ _ _).mpr ⟨Nat.zero_le _, fun u ↦ ih u (h.2 u)⟩
     · change QueryCostAtMost (liftM ((dSpec (List UInt8) (Out d) (State d)).query (.inr (.inl m)))
-        >>= fun u ↦ simulateQ (relabel hd) (k u)) _ Q
+        >>= fun u ↦ simulateQ relabel (k u)) _ Q
       have hc : queryCost (Dg := Out d) (St := State d) (shakePadding d) (.inr (.inl m)) =
           hashCost d (.inr (.inl m)) := by
         simp only [queryCost, hashCost, shakePadding_pad, shakePad, length_padBlocks]
@@ -302,7 +295,7 @@ theorem queryCostAtMost_relabel {α : Type} {G : OracleComp (HSpec d) α} {Q : �
       exact (isWeightBound_query_bind_iff _ _ _ _).mpr
         ⟨hc ▸ h.1, fun u ↦ hc ▸ ih u (h.2 u)⟩
     · change QueryCostAtMost ((ofState d <$> liftM ((dSpec (List UInt8) (Out d) (State d)).query
-        (.inr (.inr (mapQ (stateEquiv hd) q))))) >>= fun u ↦ simulateQ (relabel hd) (k u)) _ Q
+        (.inr (.inr (mapQ (toState d) q))))) >>= fun u ↦ simulateQ relabel (k u)) _ Q
       rw [bind_map_left]
       exact (isWeightBound_query_bind_iff _ _ _ _).mpr ⟨h.1, fun u ↦ ih _ (h.2 _)⟩
 

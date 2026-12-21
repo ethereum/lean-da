@@ -5,9 +5,9 @@ public import Model.RandomPermutationModel
 /-!
 # The random-permutation model re-exported into `Common`
 
-The proofs in `Proof/Common/` and `Proof/LeanDa/` refer to the random-permutation model in
-namespace `Common`; this module re-exports the definitions of `Model/RandomPermutationModel.lean`
-so they are definitionally equal to `leanDA.Model`'s.
+The definitions of `Reductions/Sponge/` and the proofs in `Proof/Common/` refer to the
+random-permutation model in namespace `Common`; this module re-exports the definitions of
+`Model/RandomPermutationModel.lean` so they are definitionally equal to `leanDA.Model`'s.
 -/
 
 @[expose] public section

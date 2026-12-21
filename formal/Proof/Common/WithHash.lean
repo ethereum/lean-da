@@ -1,6 +1,6 @@
 module
 
-public import Proof.Common.Defs
+public import Reductions.Sponge.Basic
 
 /-!
 # Keccak-256 over the model's random permutation

@@ -1,5 +1,6 @@
 module
 
+public import Reductions.Truncate
 public import Proof.Games
 public import Proof.Common.QueryCost
 
@@ -67,21 +68,6 @@ theorem queryCostAtMost_withQueryCost_bind (w : ι → ℕ) (oa : OracleComp spe
 end WithQueryCost
 
 /-! ## Cutting an adversary to a budget -/
-
-/-- The answer of a call that is not asked. -/
-def idleCall : (t : RandomPermutationOracles.Domain) → RandomPermutationOracles.Range t
-  | .inl _ => (0 : Fin _)
-  | .inr _ => (Vector.replicate 25 0 : KeccakState)
-
-/-- A computation cut to `b` calls of `π` and `π⁻¹`: a call beyond the budget is not asked, and the
-computation goes on with `idleCall`. -/
-def truncateCalls {α : Type} (oa : OracleComp RandomPermutationOracles α) :
-    ℕ → OracleComp RandomPermutationOracles α :=
-  OracleComp.construct (fun a _ ↦ pure a)
-    (fun t _ next b ↦
-      if permutationCallCost t ≤ b then
-        liftM (RandomPermutationOracles.query t) >>= fun u ↦ next u (b - permutationCallCost t)
-      else next (idleCall t) b) oa
 
 theorem truncateCalls_pure {α : Type} (a : α) (b : ℕ) :
     truncateCalls (pure a : OracleComp RandomPermutationOracles α) b = pure a := rfl

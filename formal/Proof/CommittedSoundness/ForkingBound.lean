@@ -34,21 +34,6 @@ namespace LeanDa.CommittedSoundness
 
 variable {Vec Com L : Type} [DecidableEq Com] [DecidableEq L] [SampleableType L]
 
-/-- **The collision reduction.** Fork the recorded run `runTrace` at the fork point (VCVio's replay
-fork `contextFork`, which resamples the challenge of the fork point's query) and return the
-vectors of the two runs; if the fork fails, return a pair of equal vectors, which is not a
-collision. Coins and the challenge oracle are answered by uniform sampling. -/
-noncomputable def forkCollisionReduction [Inhabited Vec] (code : Set Vec)
-    [DecidablePred (· ∈ code)] (commit : Vec → Com) (checker : CodeChecker Vec L)
-    (adversary : Adversary Com L Vec) (Q : ℕ) : ProbComp (Vec × Vec) :=
-  simulateQ (QueryImpl.ofLift unifSpec ProbComp + uniformSampleImpl (spec := (Unit →ₒ L)))
-    ((fun r ↦ match r with
-      | some (x₁, x₂) => (x₁.vec, x₂.vec)
-      | none => (default, default)) <$>
-      contextFork (runTrace code commit checker adversary)
-        (fun j : ℕ ⊕ Unit ↦ match j with | .inl _ => 0 | .inr () => Q) (Sum.inr ())
-        (forkPoint Q))
-
 section forking
 
 variable [Fintype L] [Inhabited L]

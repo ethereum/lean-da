@@ -290,8 +290,8 @@ theorem indiffBound_le (q : ℕ) :
           ENNReal.mul_div_mul_left _ _ (by norm_num) (by norm_num)]
 
 /-- On the split state, hashing the two inputs is the ideal world's collision tail. -/
-theorem simulateQ_relabel_tailH (hd : 5 ≤ 17) (o : Option (List UInt8 × List UInt8)) :
-    simulateQ (relabel hd) (tailH o) = collisionTail (E := Rest 5) (C := Cap) o := by
+theorem simulateQ_relabel_tailH (o : Option (List UInt8 × List UInt8)) :
+    simulateQ relabel (tailH o) = collisionTail (E := Rest 5) (C := Cap) o := by
   rcases o with _ | ⟨x, x'⟩
   · simp [tailH, collisionTail]
   · simp only [tailH, collisionTail, simulateQ_bind, simulateQ_pure, hQuery, hashQuery,
@@ -308,16 +308,16 @@ theorem prEvent_distinguisher_le (q : ℕ)
   have hd : 5 ≤ 17 := by norm_num
   have := shakePadding_lawful hd
   rw [(runH_relabel hd (distinguisher q A)).prEvent_eq (fun b ↦ b = true)]
-  have hD := queryCostAtMost_relabel hd (queryCostAtMost_distinguisher q A)
+  have hD := queryCostAtMost_relabel (queryCostAtMost_distinguisher q A)
   refine (indifferentiability (shakePadding 5) iv _ q hD (fun b ↦ b = true)).1.trans ?_
   gcongr
-  · have e : simulateQ (relabel hd) (distinguisher q A) =
-        simulateQ (relabel hd) (pick q A) >>= collisionTail := by
+  · have e : simulateQ relabel (distinguisher q A) =
+        simulateQ relabel (pick q A) >>= collisionTail := by
       rw [distinguisher, simulateQ_bind]
-      exact bind_congr fun o ↦ simulateQ_relabel_tailH hd o
+      exact bind_congr fun o ↦ simulateQ_relabel_tailH o
     rw [e]
     have h := idealGame_collision_le (shakePadding 5) iv _ q
-      (queryCostAtMost_relabel hd (queryCostAtMost_pick q A))
+      (queryCostAtMost_relabel (queryCostAtMost_pick q A))
     rwa [card_out, Nat.cast_pow, Nat.cast_ofNat] at h
   · exact indiffBound_le q
 

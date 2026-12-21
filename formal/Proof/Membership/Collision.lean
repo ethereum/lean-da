@@ -24,16 +24,6 @@ open LeanVM.Semantics (keccakF1600)
 
 variable {r : ℕ}
 
-/-- The cells of two blob vectors, blob by blob and cell by cell, and the first where they differ:
-`merkleCollision` of the two cells with their honest openings (the empty pair if there is
-none). -/
-def blobsCollision (w w' : Fin r → Row) : List UInt8 × List UInt8 :=
-  match ((List.finRange r).flatMap fun i ↦ (List.finRange cellsPerRow).map fun j ↦ (i, j)).find?
-      (fun ij ↦ decide (rowCell (w ij.1) ij.2 ≠ rowCell (w' ij.1) ij.2)) with
-  | some (i, j) => merkleCollision j.val (rowCell (w i) j) (openCell keccakF1600 (w i) j)
-      (rowCell (w' i) j) (openCell keccakF1600 (w' i) j)
-  | none => ([], [])
-
 /-- A row is its cells. -/
 theorem eq_of_rowCell_eq {row row' : Row} (h : ∀ j, rowCell row j = rowCell row' j) :
     row = row' := by

@@ -2,6 +2,7 @@ module
 
 public import Model.Completeness
 public import Model.Correctness
+public import Reductions.Correctness
 public import Proof.Membership.RealWorld
 public import Proof.Algebra.Subspace
 
@@ -26,17 +27,6 @@ namespace LeanDa.Correctness
 open leanDA.Model leanDA.Games CodeBinding _root_.LeanDa.Membership
 
 variable {r numChallenges : ℕ} {Proof : Type}
-
-/-- **The completeness reduction**: run the correctness adversary, encode its payloads, and return
-the statement of the blobs' roots (computed with `π`) and the blobs. -/
-noncomputable def completenessReduction
-    (adversary :
-      OracleComp RandomPermutationOracles ((Fin r → Payload) × (Fin r × Fin cellsPerRow))) :
-    OracleComp RandomPermutationOracles (Statement numChallenges × (Fin r → Row)) := do
-  let (payloads, _) ← adversary
-  let blobs := fun i ↦ encodeRow (payloads i)
-  let statement ← statementOf numChallenges (blobRoots blobs)
-  return (statement, blobs)
 
 /-- Honest blobs satisfy the relation with the statement of their roots under a fixed
 permutation. -/

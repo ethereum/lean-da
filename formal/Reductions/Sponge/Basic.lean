@@ -1,21 +1,21 @@
 module
 
-public import Proof.Common.RandomPermutation
-public import Proof.Common.DigestBytes
+public import Reductions.Common
+public import Scheme.Keccak
 
 @[expose] public section
 
 /-!
 # The sponge over byte states
 
-The definitions the proofs of the random-permutation model are written in: the sponge over a
-permutation of a state `(Dg × E) × C` (digest part, rest of the rate, capacity) with a padding and
-its decoder (`spongeWith`, `Padding`); the Keccak state as `200` bytes, `32 + 104 + 64` (`KState`,
-byte `8i + k` byte `k` of lane `i`), its blocks and Keccak-256's padding (`keccakPadding`); the real
-world of the indifferentiability game (`realGame`), the model's oracles on byte states (`KSpecB`,
-`permCallsB`, `runKB`); and the simulator's bookkeeping (`SimState`, `chainOf`). The statement's own
-model is on lanes (`KeccakState` of `Scheme/Keccak.lean`); `Proof/Common/Lanes.lean` relates the
-two.
+The definitions the sponge's reductions and the proofs of the random-permutation model are written
+in: the sponge over a permutation of a state `(Dg × E) × C` (digest part, rest of the rate,
+capacity) with a padding and its decoder (`spongeWith`, `Padding`); the Keccak state as `200`
+bytes, `32 + 104 + 64` (`KState`, byte `8i + k` byte `k` of lane `i`), its blocks and Keccak-256's
+padding (`keccakPadding`); the real world of the indifferentiability game (`realGame`), the model's
+oracles on byte states (`KSpecB`, `permCallsB`, `runKB`); and the simulator's bookkeeping
+(`SimState`, `chainOf`). The statement's own model is on lanes (`KeccakState` of
+`Scheme/Keccak.lean`); `Proof/Common/Lanes.lean` relates the two.
 -/
 
 open OracleComp OracleSpec MeasureTheory
@@ -24,6 +24,9 @@ open scoped ENNReal
 set_option linter.unusedSectionVars false
 
 namespace Common
+
+/-- A 32-byte Keccak-256 digest. -/
+abbrev DigestBytes := Vector UInt8 32
 
 /-! ## The sponge over a permutation; Keccak-256's state, blocks and padding -/
 
@@ -145,7 +148,8 @@ abbrev roSpec (Msg Dg : Type) : OracleSpec Msg := Msg →ₒ Dg
 
 /-- A query of `hs` among coins and `hs`. -/
 abbrev hq {ι : Type} [DecidableEq ι] {hs : OracleSpec.{0, 0} ι}
-    [∀ t : hs.Domain, SampleableType (hs.Range t)] (t : ι) : OracleComp (unifSpec + hs) (hs.Range t) :=
+    [∀ t : hs.Domain, SampleableType (hs.Range t)] (t : ι) :
+    OracleComp (unifSpec + hs) (hs.Range t) :=
   hs.query t
 
 /-- The distinguisher's oracles: uniform coins, the hash `H : Msg → Dg`, and the permutation

@@ -2,7 +2,7 @@ module
 
 public import Proof.Common.TwoHash.Sponge
 public import Proof.Common.RomComm
-public import Proof.Common.RandomPermutation
+public import Reductions.Common
 
 section
 

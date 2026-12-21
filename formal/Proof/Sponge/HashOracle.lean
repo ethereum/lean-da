@@ -1,8 +1,7 @@
 module
 
+public import Reductions.Sponge.HashOracle
 public import Proof.Sponge.Padding
-public import Proof.Common.RandomPermutation
-public import Proof.Common.Defs
 
 @[expose] public section
 
@@ -11,10 +10,10 @@ public import Proof.Common.Defs
 
 The model has coins, `π` and `π⁻¹` (`RandomPermutationOracles`); every party hashes with SHAKE256
 over `π`. The proofs reason with the first `d ≤ 17` lanes of SHAKE256 as one more oracle
-(`HSpec d`), answered by the sponge over the same lazily sampled permutation (`hImpl`, `runH`), a
-hash of `n` bytes costing its `⌊n / 136⌋ + 1` permutation calls (`hashCost`). A game with the hash
-oracle, each hash call expanded into the sponge over `π` (`expand`), is a game of the model with the
-same distribution (`runWithRandomPermutation_expand`).
+(`HSpec d`, `Reductions/Sponge/HashOracle.lean`), answered by the sponge over the same lazily
+sampled permutation (`hImpl`, `runH`). A game with the hash oracle, each hash call expanded into
+the sponge over `π` (`expand`), is a game of the model with the same distribution
+(`runWithRandomPermutation_expand`).
 -/
 
 open OracleComp OracleSpec
@@ -25,22 +24,6 @@ open Common
 open LeanVM.Semantics (KeccakState)
 
 variable (d : ℕ)
-
-/-- The oracles of the model with a hash oracle: coins, the first `d` lanes of SHAKE256, `π` and
-`π⁻¹`. -/
-abbrev HSpec := dSpec (List UInt8) (Out d) KeccakState
-
-/-- The first `d` lanes of SHAKE256 over a permutation `π` of the state, in any monad. -/
-noncomputable def hashOut {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
-    (data : List UInt8) : m (Out d) :=
-  spongeWith (shakePadding d) iv (splitPerm π) data
-
-/-- The cost of a query in permutation calls: a hash of `n` bytes `⌊n / 136⌋ + 1`, a call of `π` or
-`π⁻¹` one, a coin none. -/
-def hashCost : (HSpec d).Domain → ℕ
-  | .inl _ => 0
-  | .inr (.inl m) => m.length / 136 + 1
-  | .inr (.inr _) => 1
 
 /-- The answers: coins forwarded, the hash the sponge over the lazily sampled permutation, `π` and
 `π⁻¹` the lazily sampled permutation. -/
@@ -58,11 +41,6 @@ noncomputable def expand : QueryImpl (HSpec d) (OracleComp RandomPermutationOrac
   | .inl n => liftM (RandomPermutationOracles.query (.inl n))
   | .inr (.inl m) => hashOut d queryPermutation m
   | .inr (.inr q) => liftM (RandomPermutationOracles.query (.inr q))
-
-/-- The model's oracles among those with the hash oracle. -/
-def embed : QueryImpl RandomPermutationOracles (OracleComp (HSpec d))
-  | .inl n => liftM ((HSpec d).query (.inl n))
-  | .inr q => liftM ((HSpec d).query (.inr (.inr q)))
 
 variable {d}
 

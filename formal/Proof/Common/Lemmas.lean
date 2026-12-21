@@ -2,7 +2,7 @@ module
 
 public import Proof.Common.Prob
 public import Proof.Common.Sponge
-public import Proof.Common.Defs
+public import Reductions.Sponge.Basic
 
 @[expose] public section
 

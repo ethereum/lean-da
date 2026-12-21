@@ -1,7 +1,7 @@
 module
 
 public import Proof.Common.Prob
-public import Proof.Common.Defs
+public import Reductions.Sponge.Basic
 import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 
 @[expose] public section

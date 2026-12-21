@@ -1,5 +1,6 @@
 module
 
+public import Reductions.Membership
 public import Proof.Membership.Cut
 public import Proof.Sponge.HashOracle
 public import Proof.Sponge.Lanes
@@ -16,7 +17,8 @@ The cut extraction run, with the hash of the first `3 n` lanes of SHAKE256 as on
 asks the hash oracle for the challenge input's lanes, and wins if the blobs are not all codewords
 and pass the batch membership check on those lanes (`membershipDistinguisher`). The win is the
 committed soundness game's (`CommittedSoundness.winOn`) for the blobs' challenge input as their
-commitment.
+commitment. The run with the hash oracle (`pickBlobs`), the code (`codewords`), the commitment
+(`blobsInput`) and the check (`batchChecker`) are defined in `Reductions/Membership.lean`.
 
 With the hash computed by the sponge over the same permutation, the statement's challenges are the
 hash oracle's: under a fixed permutation the sponge is a function (`simulateQ_hashOut_permutation`),
@@ -78,10 +80,6 @@ section Statement
 
 variable {r numChallenges : ℕ} {Proof : Type}
 
-/-- The hash input of the challenges of a list of roots. -/
-def rootsInput (roots : List LeanVM.Protocol.Digest) : List UInt8 :=
-  challengeDomain ++ encodeBlobCommitments roots
-
 /-- The statement of the roots under a fixed permutation. -/
 noncomputable def fixedStatement (numChallenges : ℕ) (σ : Equiv.Perm KeccakState)
     (roots : Fin r → LeanVM.Protocol.Digest) : Statement numChallenges :=
@@ -137,33 +135,9 @@ end Statement
 
 section Distinguisher
 
-variable (r numChallenges : ℕ) {Proof : Type}
-
-/-- The code: blobs whose rows are all codewords. -/
-def codewords : Set (Fin r → Row) := {w | ∀ i, IsCodeword (w i)}
-
-noncomputable instance : DecidablePred (· ∈ codewords r) := Classical.decPred _
-
-variable {r}
-
-/-- The commitment of blobs: the hash input of the challenges of their roots. -/
-def blobsInput (w : Fin r → Row) : List UInt8 := rootsInput (List.ofFn (blobRoots w))
-
-variable (r)
-
-/-- The batch membership check, on the lanes of the challenges. -/
-def batchChecker : CommittedSoundness.CodeChecker (Fin r → Row) (Out (3 * numChallenges)) :=
-  ⟨fun l w ↦ batchMembershipCheck (challengesOfLanes numChallenges l.toList) w⟩
-
-variable {r numChallenges}
+variable {r numChallenges : ℕ} {Proof : Type}
 variable (adversary : SchemeCodeBindingAdversary r Proof)
 variable (extractor : StraightLineExtractor (Statement numChallenges) (Fin r → Row) Proof)
-
-/-- The cut extraction run with the hash oracle, then the extracted blobs and their commitment. -/
-noncomputable def pickBlobs (q : ℕ) :
-    OracleComp (HSpec (3 * numChallenges)) (List UInt8 × (Fin r → Row)) :=
-  (fun z ↦ (blobsInput z.2.1, z.2.1)) <$>
-    simulateQ (embed _) (extractionRun numChallenges (truncateCalls adversary q) extractor)
 
 /-- The hash oracle's lanes of the commitment, then the committed soundness game's win. -/
 noncomputable def hashTail (o : List UInt8 × (Fin r → Row)) :
