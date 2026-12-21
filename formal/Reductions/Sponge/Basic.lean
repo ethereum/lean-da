@@ -15,7 +15,7 @@ bytes, `32 + 104 + 64` (`KState`, byte `8i + k` byte `k` of lane `i`), its block
 padding (`keccakPadding`); the real world of the indifferentiability game (`realGame`), the model's
 oracles on byte states (`KSpecB`, `permCallsB`, `runKB`); and the simulator's bookkeeping
 (`SimState`, `chainOf`). The statement's own model is on lanes (`KeccakState` of
-`Scheme/Keccak.lean`); `Proof/Common/Lanes.lean` relates the two.
+`Scheme/Keccak.lean`); `Proof/Sponge/Lanes.lean` relates the two.
 -/
 
 open OracleComp OracleSpec MeasureTheory

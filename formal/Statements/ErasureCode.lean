@@ -1,8 +1,8 @@
 module
 
-public import Model.ErasureCodeCommitment
+public import Scheme.Spec
 public import Mathlib.Data.Finset.Card
-import Proof.LeanDa.ErasureCode
+import Proof.Algebra.ErasureCode
 
 @[expose] public section
 
@@ -30,10 +30,11 @@ theorem erasureCode :
       (∀ b ∈ S, LeanDa.encodeRow p₁ b = LeanDa.encodeRow p₂ b) → p₁ = p₂) ∧
     (∀ (p₁ p₂ : LeanDa.Payload) (C : Finset (Fin LeanDa.cellsPerRow)),
       64 ≤ C.card →
-      (∀ j ∈ C, LeanDa.rowCell (LeanDa.encodeRow p₁) j = LeanDa.rowCell (LeanDa.encodeRow p₂) j) → p₁ = p₂) :=
-  ⟨fun p a _ ↦ LeanDa.encodeRow_systematic p a,
-   LeanDa.encodeRow_unique_of_symbols,
-   LeanDa.encodeRow_unique_of_cells⟩
+      (∀ j ∈ C, LeanDa.rowCell (LeanDa.encodeRow p₁) j = LeanDa.rowCell (LeanDa.encodeRow p₂) j) →
+        p₁ = p₂) :=
+  ⟨fun p a _ ↦ LeanDa.Algebra.encodeRow_systematic p a,
+   LeanDa.Algebra.encodeRow_unique_of_symbols,
+   LeanDa.Algebra.encodeRow_unique_of_cells⟩
 
 end leanDA
 

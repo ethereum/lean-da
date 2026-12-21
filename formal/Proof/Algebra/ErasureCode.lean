@@ -1,6 +1,7 @@
 module
 
-public import Proof.LeanDa.ReedSolomon
+public import Proof.Algebra.ReedSolomon
+public import Mathlib.Data.Finset.Card
 
 /-!
 # Systematicity and 50% MDS / 64-cell unique recovery
@@ -13,11 +14,11 @@ Proves:
 
 open Polynomial
 
-namespace LeanDa
+@[expose] public section
+
+namespace LeanDa.Algebra
 
 open LeanVM.Parameters
-
-@[expose] public section
 
 theorem encodeRow_systematic (p : Payload) (a : Fin (2 ^ logK)) :
     encodeRow p ⟨a.val, by dsimp only [logK, logM] at *; omega⟩ = p a := by
@@ -28,9 +29,9 @@ theorem encodeRow_unique_of_symbols (p₁ p₂ : Payload)
     (S : Finset (Fin (2 ^ logM))) (hS : 2 ^ logK ≤ S.card)
     (h : ∀ b ∈ S, encodeRow p₁ b = encodeRow p₂ b) :
     p₁ = p₂ := by
-  have hP : interpolate p₁ - interpolate p₂ ∈ degreeLT F (2 ^ 13) :=
+  have hP : interpolate p₁ - interpolate p₂ ∈ degreeLT E (2 ^ 13) :=
     Submodule.sub_mem _ (interpolate_mem p₁) (interpolate_mem p₂)
-  let domS : Finset F := S.image fun b : Fin (2 ^ logM) ↦ ι (point b)
+  let domS : Finset E := S.image fun b : Fin (2 ^ logM) ↦ ι (point b)
   have hcard : domS.card = S.card :=
     Finset.card_image_of_injective S point_injective
   have hzero : interpolate p₁ - interpolate p₂ = 0 := by
@@ -71,6 +72,6 @@ theorem encodeRow_unique_of_cells (p₁ p₂ : Payload)
     have hj : j ∈ C := (Finset.mem_product.mp hjs).1
     exact congrFun (h j hj) s
 
-end
+end LeanDa.Algebra
 
-end LeanDa
+end
