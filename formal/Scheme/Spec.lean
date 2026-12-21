@@ -1,6 +1,8 @@
 module
 
 public import Scheme.Field
+public import Model.ArgumentSystem
+public import Model.ErasureCodeCommitment
 
 /-!
 # LeanDA Specification
@@ -319,6 +321,61 @@ def challengesKeccak (roots : List Digest256) : F × F :=
 
 def publicInputHashKeccak (roots : List Digest256) : Digest256 :=
   Id.run (publicInputHashWith (fun x ↦ pure (keccakF1600 x)) roots)
+
+/-! ## The scheme in the model
+
+The erasure code commitment of a batch of `r` blobs, for an argument system that proves the batch
+relation. The Merkle trees and the batch commitment use the deployed Keccak-256
+(`keccak256With keccakF1600`), as the argument proves statements about them. Only the challenge
+seed is computed with the model's permutation `π` (`keccak256With Model.queryPermutation`). -/
+
+/-- The statement that the argument system proves: the batch commitment and the two challenges. -/
+abbrev Statement := Digest256 × F × F
+
+/-- The Merkle root of each blob of a batch, over Keccak-f[1600]. -/
+def blobRoots {r : Nat} (blobs : Fin r → Row) : Fin r → Digest256 :=
+  fun i ↦ blobRoot keccakF1600 (blobs i)
+
+/-- **The batch relation**: the blobs' Merkle roots have the batch commitment of the statement,
+and every blob passes the membership check for both challenges of the statement. -/
+def relation {r : Nat} (statement : Statement) (blobs : Fin r → Row) : Bool :=
+  decide (batchCommitmentKeccak (List.ofFn (blobRoots blobs)) = statement.1) &&
+    batchMembershipCheck statement.2.1 statement.2.2 blobs
+
+/-- The statement of a batch of Merkle roots: their batch commitment over Keccak-f[1600], and the
+two challenges from the challenge seed over `π`. -/
+def statementOf {r : Nat} (roots : Fin r → Digest256) :
+    OracleComp leanDA.Model.RandomPermutationOracles Statement := do
+  let challenges ← challengesWith leanDA.Model.queryPermutation (List.ofFn roots)
+  pure (batchCommitmentKeccak (List.ofFn roots), challenges)
+
+/-- The code of a batch of `r` blobs: a message is `r` payloads, a position is a blob and a cell
+of it, and the symbol at a position is that cell of the blob's extended row (`encodeRow`). -/
+def code (r : Nat) :
+    leanDA.Model.ErasureCode (Fin r → Payload) (Fin r × Fin cellsPerRow) Cell where
+  encode payloads position := rowCell (encodeRow (payloads position.1)) position.2
+
+/-- **LeanDA as an erasure code commitment**, for a batch of `r` blobs and an argument system for
+`relation`. To commit, encode the payloads, compute the blobs' Merkle roots and the statement of
+the roots, and prove the statement with the extended blobs. A commitment is the roots and the proof;
+the opening of a cell is its Merkle path. To verify a cell, recompute the statement of the roots,
+verify the proof, and verify the cell's Merkle path against the root of its blob. -/
+def scheme (r : Nat) {Proof : Type}
+    (argumentSystem : leanDA.Model.ArgumentSystem Statement (Fin r → Row) Proof) :
+    leanDA.Model.ErasureCodeCommitment (Fin r → Payload) (Fin r × Fin cellsPerRow) Cell
+      ((Fin r → Digest256) × Proof) (Fin r → Row) CellOpening where
+  code := code r
+  commit payloads := do
+    let blobs := fun i ↦ encodeRow (payloads i)
+    let roots := blobRoots blobs
+    let statement ← statementOf roots
+    let proof ← argumentSystem.prove statement blobs
+    pure ((roots, proof), blobs)
+  openAt blobs position := pure (openCell keccakF1600 (blobs position.1) position.2)
+  verify commitment position cell opening := do
+    let statement ← statementOf commitment.1
+    let accepted ← argumentSystem.verify statement commitment.2
+    pure (accepted && verifyCellKeccak (commitment.1 position.1) position.2 cell opening)
 
 end LeanDa
 
