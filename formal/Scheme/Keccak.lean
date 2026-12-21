@@ -129,6 +129,23 @@ def keccak256With (data : List UInt8) : m Digest256 := do
   let state ← absorbWith π (data.length / rate) (Vector.replicate 25 0) data
   pure #v[Keccak.lane state 0, Keccak.lane state 1, Keccak.lane state 2, Keccak.lane state 3]
 
+/-- The output lanes of the sponge from `state`, in `blockCount + 1` blocks: each block is the first
+`17` lanes of the state (the rate), and `π` permutes the state between two blocks. -/
+def squeezeWith : (blockCount : Nat) → KeccakState → m (List UInt64)
+  | 0, state => pure ((List.range 17).map (Keccak.lane state))
+  | blockCount + 1, state => do
+    let next ← π state
+    let rest ← squeezeWith blockCount next
+    pure ((List.range 17).map (Keccak.lane state) ++ rest)
+
+/-- Keccak-256 with a longer output: the first `laneCount` output lanes of the sponge of Keccak-256
+(the same rate, capacity and padding) on `data`. The first four lanes are `keccak256With π data`;
+each further `17` lanes cost one more call of `π`. -/
+def keccakLanesWith (laneCount : Nat) (data : List UInt8) : m (List UInt64) := do
+  let state ← absorbWith π (data.length / rate) (Vector.replicate 25 0) data
+  let lanes ← squeezeWith π ((laneCount - 1) / 17) state
+  pure (lanes.take laneCount)
+
 end With
 
 def keccak256 (data : List UInt8) : Digest256 :=

@@ -37,7 +37,11 @@ private def katVersionedHash0 : List UInt8 :=
 
 #guard batchCommitmentKeccak [katRoot0, katRoot1] == katBatchCommitment
 #guard Id.run (challengeSeedWith (fun x ↦ pure (LeanVM.Semantics.keccakF1600 x)) [katRoot0, katRoot1]) == katChallengeSeed
-#guard challengesKeccak [katRoot0, katRoot1] == (katChallenge0, katChallenge1)
+#guard challengesKeccak 2 [katRoot0, katRoot1] 0 == katChallenge0
+#guard challengesKeccak 2 [katRoot0, katRoot1] 1 == katChallenge1
+-- With more challenges, the first two are unchanged: the output of the sponge only gets longer.
+#guard challengesKeccak 20 [katRoot0, katRoot1] 0 == katChallenge0
+#guard challengesKeccak 20 [katRoot0, katRoot1] 1 == katChallenge1
 #guard publicInputHashKeccak [katRoot0, katRoot1] == katPublicInputHash
 #guard blobCommitmentToVersionedHash katRoot0 == katVersionedHash0
 

@@ -21,13 +21,15 @@ Normative specification of the LeanDA post-quantum erasure-code commitment schem
   is its 7-sibling authentication path (`openCellWith`, `verifyCellWith`).
 * **Batch commitment & challenges.** For a batch of `r` blob commitments `roots`, the canonical
   encoding `encodeBlobCommitments` prefixes the 8-byte little-endian count `r` before the 32-byte
-  roots. The batch commitment hashes `BLOB_BATCH_DOMAIN_V1` (`0x14000000`) with that encoding; the
-  challenge seed hashes `LEANDA_CHALLENGE_V1` (`0x15000000`) with that encoding and splits into two
-  16-byte challenges `(z₀, z₁) ∈ F × F`.
-* **Membership test & batch relation.** For each challenge `z ∈ {z₀, z₁}`, the dual codeword is
+  roots. The batch commitment hashes `BLOB_BATCH_DOMAIN_V1` (`0x14000000`) with that encoding. The
+  `numChallenges` challenges `z₀, …` in `F` are the first `16 * numChallenges` bytes of the output
+  of the Keccak-256 sponge on `LEANDA_CHALLENGE_V1` (`0x15000000`) and that encoding, `16` bytes
+  each. The challenge seed is the Keccak-256 hash of the same input, so with two challenges they
+  are its two halves.
+* **Membership test & batch relation.** For each challenge `z`, the dual codeword is
   `L_z(x) = ∏_(j < 13) (1 + z^(2^j) Ŵ_j(x))` on the additive domain. Every blob in the batch must
-  be orthogonal to both `L_{z₀}` and `L_{z₁}`, and the recomputed batch commitment over the blobs'
-  Merkle roots must equal the expected batch commitment (`relationWith`).
+  be orthogonal to `L_z` for every challenge `z`, and the recomputed batch commitment over the
+  blobs' Merkle roots must equal the expected batch commitment (`relationWith`).
 
 Every algorithm takes a permutation `π` of the Keccak state and hashes with Ethereum Keccak-256
 over `π` (`keccak256With`). Deployed algorithms instantiate `π = keccakF1600`.
@@ -41,7 +43,7 @@ export LeanVM.Parameters (K F K.ofBits K.ofLane K.lane)
 open LeanVM.Parameters (K.toBytes F.ofLimbs F.toBytes F.smulK ofK)
 open LeanVM.Semantics (KeccakState keccakF1600)
 open LeanVM.Protocol (Digest256)
-open LeanVM.Protocol.KeccakHash (keccak256With keccak256 digestBytes wordBytes)
+open LeanVM.Protocol.KeccakHash (keccak256With keccakLanesWith keccak256 digestBytes wordBytes)
 
 /-- The point of index `b` of the additive domain: `Σ_c b_c t^c` in `K`. -/
 def point (b : Nat) : K := K.ofBits b
@@ -140,11 +142,10 @@ def encodeBlobCommitments (roots : List Digest256) : List UInt8 :=
 def blobCommitmentToVersionedHash (commitment : Digest256) : List UInt8 :=
   pqVersion :: (digestBytes commitment).tail
 
-/-- Split a 32-byte challenge seed into two ordered `F = GF(2^128)` challenges `(z₀, z₁)`:
-bytes `0..15` give `z₀` and bytes `16..31` give `z₁`, each little-endian. -/
-def challengesOfSeed (seed : Digest256) : F × F :=
-  (F.ofLimbs (K.ofLane seed[0]) (K.ofLane seed[1]),
-   F.ofLimbs (K.ofLane seed[2]) (K.ofLane seed[3]))
+/-- The `numChallenges` challenges in `F = GF(2^128)` of a list of 64-bit lanes: challenge `c` is
+lanes `2c` and `2c + 1` (bytes `16c .. 16c + 15`, little-endian). -/
+def challengesOfLanes (numChallenges : Nat) (lanes : List UInt64) : Fin numChallenges → F :=
+  fun c ↦ F.ofLimbs (K.ofLane (lanes.getD (2 * c) 0)) (K.ofLane (lanes.getD (2 * c + 1) 0))
 
 /-! ## Per-blob Merkle commitment & cell openings -/
 
@@ -229,10 +230,13 @@ def batchCommitmentWith (roots : List Digest256) : m Digest256 :=
 def challengeSeedWith (roots : List Digest256) : m Digest256 :=
   keccak256With π (challengeDomain ++ encodeBlobCommitments roots)
 
-/-- **Ordered pair of Reed–Solomon challenges** `(z₀, z₁) ∈ F × F`. -/
-def challengesWith (roots : List Digest256) : m (F × F) := do
-  let seed ← challengeSeedWith π roots
-  pure (challengesOfSeed seed)
+/-- **The `numChallenges` Reed–Solomon challenges** in `F`: the first `2 * numChallenges` output
+lanes of the Keccak-256 sponge on `LEANDA_CHALLENGE_V1 || encodeBlobCommitments(roots)`, two lanes
+per challenge. With two challenges, they are the two halves of the challenge seed. -/
+def challengesWith (numChallenges : Nat) (roots : List Digest256) : m (Fin numChallenges → F) := do
+  let lanes ← keccakLanesWith π (2 * numChallenges)
+    (challengeDomain ++ encodeBlobCommitments roots)
+  pure (challengesOfLanes numChallenges lanes)
 
 /-- **Public-input digest** binding the batch commitment and challenge seed. -/
 def publicInputHashWith (roots : List Digest256) : m Digest256 := do
@@ -267,9 +271,10 @@ def innerProduct (L : Fin (2 ^ logM) → F) (row : Row) : F :=
 def rowMembershipCheck (z : F) (row : Row) : Bool :=
   decide (innerProduct (dualCodewordAt z) row = 0)
 
-/-- Batch membership check: every blob must pass both `z₀` and `z₁` independently. -/
-def batchMembershipCheck {r : Nat} (z₀ z₁ : F) (blobs : Fin r → Row) : Bool :=
-  decide (∀ i : Fin r, rowMembershipCheck z₀ (blobs i) = true ∧ rowMembershipCheck z₁ (blobs i) = true)
+/-- Batch membership check: every blob must pass the check for every challenge, independently. -/
+def batchMembershipCheck {r numChallenges : Nat} (challenges : Fin numChallenges → F)
+    (blobs : Fin r → Row) : Bool :=
+  decide (∀ i : Fin r, ∀ c : Fin numChallenges, rowMembershipCheck (challenges c) (blobs i) = true)
 
 /-! ## Batch relation -/
 
@@ -284,21 +289,22 @@ def mapFinM {m : Type → Type} [Monad m] {α : Type} : {r : Nat} → (Fin r →
 /-- Runs the LeanDA batch relation, returning `(accepted, actualRoots)` where
 `actualRoots` are the per-blob Merkle roots computed from `blobs`. -/
 def relationWithRoots {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
-    {r : Nat} (roots : Fin r → Digest256) (blobs : Fin r → Row) : m (Bool × List Digest256) := do
+    (numChallenges : Nat) {r : Nat} (roots : Fin r → Digest256) (blobs : Fin r → Row) :
+    m (Bool × List Digest256) := do
   let expectedBatch ← batchCommitmentWith π (List.ofFn roots)
-  let (z₀, z₁) ← challengesWith π (List.ofFn roots)
+  let challenges ← challengesWith π numChallenges (List.ofFn roots)
   let actualRoots ← mapFinM fun i ↦ blobRootWith π (blobs i)
   let actualBatch ← batchCommitmentWith π actualRoots
-  pure (decide (actualBatch = expectedBatch) && batchMembershipCheck z₀ z₁ blobs, actualRoots)
+  pure (decide (actualBatch = expectedBatch) && batchMembershipCheck challenges blobs, actualRoots)
 
 /-- **LeanDA batch relation** over a permutation `π`:
 given declared per-blob commitments `roots` and private extended blobs `blobs`, the host derives
-`expectedBatch = batchCommitment(roots)` and `(z₀, z₁) = challenges(roots)`, and the guest
-recomputes every blob's Merkle root, checks `batchCommitment(actualRoots) == expectedBatch`, and
-checks both Reed–Solomon membership relations `z₀` and `z₁` independently for every blob. -/
+`expectedBatch = batchCommitment(roots)` and the `numChallenges` challenges of `roots`, and the
+guest recomputes every blob's Merkle root, checks `batchCommitment(actualRoots) == expectedBatch`,
+and checks the Reed–Solomon membership relation for every challenge and every blob. -/
 def relationWith {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
-    {r : Nat} (roots : Fin r → Digest256) (blobs : Fin r → Row) : m Bool := do
-  let res ← relationWithRoots π roots blobs
+    (numChallenges : Nat) {r : Nat} (roots : Fin r → Digest256) (blobs : Fin r → Row) : m Bool := do
+  let res ← relationWithRoots π numChallenges roots blobs
   pure res.1
 
 /-! ## Pure deployed helpers (over Keccak-f[1600] or any fixed `π`) -/
@@ -316,8 +322,8 @@ def verifyCellKeccak (commitment : Digest256) (col : Fin cellsPerRow)
 def batchCommitmentKeccak (roots : List Digest256) : Digest256 :=
   Id.run (batchCommitmentWith (fun x ↦ pure (keccakF1600 x)) roots)
 
-def challengesKeccak (roots : List Digest256) : F × F :=
-  Id.run (challengesWith (fun x ↦ pure (keccakF1600 x)) roots)
+def challengesKeccak (numChallenges : Nat) (roots : List Digest256) : Fin numChallenges → F :=
+  Id.run (challengesWith (fun x ↦ pure (keccakF1600 x)) numChallenges roots)
 
 def publicInputHashKeccak (roots : List Digest256) : Digest256 :=
   Id.run (publicInputHashWith (fun x ↦ pure (keccakF1600 x)) roots)
@@ -325,28 +331,31 @@ def publicInputHashKeccak (roots : List Digest256) : Digest256 :=
 /-! ## The scheme in the model
 
 The erasure code commitment of a batch of `r` blobs, for an argument system that proves the batch
-relation. The Merkle trees and the batch commitment use the deployed Keccak-256
-(`keccak256With keccakF1600`), as the argument proves statements about them. Only the challenge
-seed is computed with the model's permutation `π` (`keccak256With Model.queryPermutation`). -/
+relation with `numChallenges` challenges. The Merkle trees and the batch commitment use the
+deployed Keccak-256 (`keccak256With keccakF1600`), as the argument proves statements about them.
+Only the challenges are computed with the model's permutation `π`
+(`challengesWith Model.queryPermutation`). -/
 
-/-- The statement that the argument system proves: the batch commitment and the two challenges. -/
-abbrev Statement := Digest256 × F × F
+/-- The statement that the argument system proves: the batch commitment and the challenges. -/
+abbrev Statement (numChallenges : Nat) := Digest256 × (Fin numChallenges → F)
 
 /-- The Merkle root of each blob of a batch, over Keccak-f[1600]. -/
 def blobRoots {r : Nat} (blobs : Fin r → Row) : Fin r → Digest256 :=
   fun i ↦ blobRoot keccakF1600 (blobs i)
 
 /-- **The batch relation**: the blobs' Merkle roots have the batch commitment of the statement,
-and every blob passes the membership check for both challenges of the statement. -/
-def relation {r : Nat} (statement : Statement) (blobs : Fin r → Row) : Bool :=
+and every blob passes the membership check for every challenge of the statement. -/
+def relation {r numChallenges : Nat} (statement : Statement numChallenges)
+    (blobs : Fin r → Row) : Bool :=
   decide (batchCommitmentKeccak (List.ofFn (blobRoots blobs)) = statement.1) &&
-    batchMembershipCheck statement.2.1 statement.2.2 blobs
+    batchMembershipCheck statement.2 blobs
 
-/-- The statement of a batch of Merkle roots: their batch commitment over Keccak-f[1600], and the
-two challenges from the challenge seed over `π`. -/
-def statementOf {r : Nat} (roots : Fin r → Digest256) :
-    OracleComp leanDA.Model.RandomPermutationOracles Statement := do
-  let challenges ← challengesWith leanDA.Model.queryPermutation (List.ofFn roots)
+/-- The statement of a batch of Merkle roots: their batch commitment over Keccak-f[1600], and their
+`numChallenges` challenges over `π`. -/
+def statementOf (numChallenges : Nat) {r : Nat} (roots : Fin r → Digest256) :
+    OracleComp leanDA.Model.RandomPermutationOracles (Statement numChallenges) := do
+  let challenges ←
+    challengesWith leanDA.Model.queryPermutation numChallenges (List.ofFn roots)
   pure (batchCommitmentKeccak (List.ofFn roots), challenges)
 
 /-- The code of a batch of `r` blobs: a message is `r` payloads, a position is a blob and a cell
@@ -355,25 +364,26 @@ def code (r : Nat) :
     leanDA.Model.ErasureCode (Fin r → Payload) (Fin r × Fin cellsPerRow) Cell where
   encode payloads position := rowCell (encodeRow (payloads position.1)) position.2
 
-/-- **LeanDA as an erasure code commitment**, for a batch of `r` blobs and an argument system for
-`relation`. To commit, encode the payloads, compute the blobs' Merkle roots and the statement of
+/-- **LeanDA as an erasure code commitment**, for a batch of `r` blobs, `numChallenges` challenges,
+and an argument system for `relation`. To commit, encode the payloads, compute the blobs' Merkle roots and the statement of
 the roots, and prove the statement with the extended blobs. A commitment is the roots and the proof;
 the opening of a cell is its Merkle path. To verify a cell, recompute the statement of the roots,
 verify the proof, and verify the cell's Merkle path against the root of its blob. -/
-def scheme (r : Nat) {Proof : Type}
-    (argumentSystem : leanDA.Model.ArgumentSystem Statement (Fin r → Row) Proof) :
+def scheme (r numChallenges : Nat) {Proof : Type}
+    (argumentSystem :
+      leanDA.Model.ArgumentSystem (Statement numChallenges) (Fin r → Row) Proof) :
     leanDA.Model.ErasureCodeCommitment (Fin r → Payload) (Fin r × Fin cellsPerRow) Cell
       ((Fin r → Digest256) × Proof) (Fin r → Row) CellOpening where
   code := code r
   commit payloads := do
     let blobs := fun i ↦ encodeRow (payloads i)
     let roots := blobRoots blobs
-    let statement ← statementOf roots
+    let statement ← statementOf numChallenges roots
     let proof ← argumentSystem.prove statement blobs
     pure ((roots, proof), blobs)
   openAt blobs position := pure (openCell keccakF1600 (blobs position.1) position.2)
   verify commitment position cell opening := do
-    let statement ← statementOf commitment.1
+    let statement ← statementOf numChallenges commitment.1
     let accepted ← argumentSystem.verify statement commitment.2
     pure (accepted && verifyCellKeccak (commitment.1 position.1) position.2 cell opening)
 
