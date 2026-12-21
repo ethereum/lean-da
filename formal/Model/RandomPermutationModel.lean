@@ -3,7 +3,6 @@ module
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
-public import Scheme.Keccak
 
 /-!
 # The random permutation model
@@ -21,7 +20,7 @@ open scoped ENNReal
 namespace leanDA.Model
 
 /-- A Keccak state: `25` lanes of `64` bits, lane `x + 5y` at index `x + 5y`. -/
-abbrev KeccakState := LeanVM.Semantics.KeccakState
+abbrev KeccakState := Vector UInt64 25
 
 /-! ## The random permutation: `π` and `π⁻¹`, lazily sampled -/
 

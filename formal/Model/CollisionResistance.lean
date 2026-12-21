@@ -1,7 +1,7 @@
 module
 
 public import Model.RandomPermutationModel
-public import Model.RandomOracleModel
+public import Model.Costs
 public import VCVio.EvalDist.ProbabilityNotation
 
 /-!
