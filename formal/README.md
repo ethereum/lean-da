@@ -4,8 +4,8 @@ To review the formally verified proofs, read the following three folders:
 
 | Folder | Content |
 |---|---|
-| [`Statements/`](Statements) | The 8 headline theorems of leanDA (see below). |
-| [`Model/`](Model) | The classical and quantum random permutation models (`RandomPermutationModel.lean`, `Quantum/`), the erasure code commitment games (`ErasureCodeCommitment.lean`, `Quantum/ErasureCodeCommitment.lean`), and the honest-party cost model (`Costs.lean`). |
+| [`Statements/`](Statements) | The 6 headline theorems of leanDA (see below). |
+| [`Model/`](Model) | The random permutation model (`RandomPermutationModel.lean`), the erasure code commitment games (`ErasureCodeCommitment.lean`), and the honest-party cost model (`Costs.lean`). |
 | [`Scheme/`](Scheme) | The normative specification (`Spec.lean`), Keccak-f[1600] / Keccak-256 (`Keccak.lean`), and the binary fields `K = GF(2^64)` and `F = GF(2^128)` (`Field.lean`). |
 
 Reviewing `Statements/` and `Model/` shows that there is a scheme with the properties of the theorems. Reviewing
@@ -27,15 +27,6 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 - `membershipSoundness` (`Statements/MembershipSoundness.lean`): batch committed membership soundness (covering both
   non-codeword blobs and declared-root mismatch) for any batch size `r` and adversary budget `Q`.
 
-### Post-quantum security (QRPM)
-
-In `Statements/QuantumSecurity.lean`, against an adversary making `q` rounds of `P` parallel coherent XOR queries to
-`π` and `π⁻¹` (direction, input, and output registers possibly entangled):
-
-- `qrpmPositionBinding`: general `(P, q)` bound together with `≤ 2^-64` whenever `P * q ≤ 2^55`.
-- `qrpmMembershipSoundness`: general `(r, P, q)` bound (non-codeword blobs or declared-root mismatch) together with
-  `≤ 2^-64` whenever `r ≤ 128` and `P * q ≤ 2^55`.
-
 ### Performance and modeling
 
 - `fixedCosts` (`Statements/Costs.lean`): worst-case Keccak-f[1600] permutation counts for the five core honest
@@ -46,7 +37,7 @@ In `Statements/QuantumSecurity.lean`, against an adversary making `q` rounds of 
 
 ## Scope
 
-- **Query budgets**: `Q` (classical) and `q` (quantum) always bound adversary queries on every path; verifier calls are
+- **Query budgets**: `Q` always bounds adversary queries on every path; verifier calls are
   accounted for separately in the bounds.
 - **Blob size and wire count**: `Scheme/Spec.lean` fixes the 128 KiB blob size (`logK = 13`, `logM = 14`); theorems
   hold for any mathematical batch size `r : ℕ`, while `encodeBlobCommitments` serializes `r` as a little-endian `uint64`.

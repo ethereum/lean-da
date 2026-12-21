@@ -2,7 +2,6 @@ module
 
 public import Model.Costs
 public import Model.ErasureCodeCommitment
-public import Model.Quantum.ErasureCodeCommitment
 public import Model.RandomPermutationModel
 public import Scheme.Spec
 public import Mathlib.Data.Finset.Card
@@ -51,25 +50,6 @@ theorem membershipSoundness :
     MembershipSound fun r Q ↦
       ((Q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 230 +
         ((r : ℝ≥0∞) + 4) * ((Q : ℝ≥0∞) + (relationCalls r : ℝ≥0∞)) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 256 :=
-  sorry
-
-/-! ## Post-quantum security (QRPM) -/
-
-theorem qrpmPositionBinding (P q : ℕ) :
-    Model.Quantum.PositionBinding P q
-      (let T := 24 * P * q + 138
-       Model.Quantum.qrpmBound T T 46)
-    ∧
-    (P * q ≤ 2 ^ 55 → Model.Quantum.PositionBinding P q (1 / 2 ^ 64)) :=
-  sorry
-
-theorem qrpmMembershipSoundness (r P q : ℕ) :
-    Model.Quantum.MembershipSound r P q
-      (let l := Model.relationCalls r
-       let T := 24 * P * q + 3 * l
-       Model.Quantum.qrpmBound T ((r + 3) * T + (2 ^ 13 - 1) ^ 2) l)
-    ∧
-    (r ≤ 128 → P * q ≤ 2 ^ 55 → Model.Quantum.MembershipSound r P q (1 / 2 ^ 64)) :=
   sorry
 
 /-! ## Honest costs -/

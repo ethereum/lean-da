@@ -23,14 +23,6 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 #guard_msgs (whitespace := lax) in
 #print axioms leanDA.membershipSoundness
 
-/-- info: 'leanDA.qrpmPositionBinding' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms leanDA.qrpmPositionBinding
-
-/-- info: 'leanDA.qrpmMembershipSoundness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms leanDA.qrpmMembershipSoundness
-
 /-- info: 'leanDA.fixedCosts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms leanDA.fixedCosts

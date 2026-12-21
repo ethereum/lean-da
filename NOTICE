@@ -4,5 +4,5 @@ The erasure code commitment game structure (position binding and committed membe
 draws on Benedikt Wagner's formalization in https://github.com/b-wagn/fv-pq-da (commit
 4475179c19296acf3469d7d552a3186ad1feda74, Apache License, Version 2.0; see LICENSE-APACHE).
 
-Parts of the Keccak, binary field, and classical/quantum random-permutation proof infrastructure
+Parts of the Keccak, binary field, and random-permutation proof infrastructure
 are adapted from leanEthereum/leanVM.

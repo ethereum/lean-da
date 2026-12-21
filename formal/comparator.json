@@ -6,8 +6,6 @@
     "leanDA.erasureCode",
     "leanDA.positionBinding",
     "leanDA.membershipSoundness",
-    "leanDA.qrpmPositionBinding",
-    "leanDA.qrpmMembershipSoundness",
     "leanDA.fixedCosts",
     "leanDA.randomPermutationModelEquiv"
   ],
