@@ -134,7 +134,7 @@ fun Position Symbol Commitment Opening =>
 info: def leanDA.Model.codeBindingGame : {Message Position Symbol Commitment State Opening : Type} →
   leanDA.Model.ErasureCodeCommitment Message Position Symbol Commitment State Opening →
     leanDA.Model.CodeBindingAdversary Position Symbol Commitment Opening →
-      OracleComp leanDA.Model.RandomPermutationOracles (Bool × List (Position × Symbol) × ℕ) :=
+      OracleComp leanDA.Model.RandomPermutationOracles (Bool × ℕ) :=
 fun {Message Position Symbol Commitment State Opening} scheme adversary => do
   let __x ← leanDA.Model.withQueryCost leanDA.Model.permutationCallCost adversary
   match __x with
@@ -145,14 +145,13 @@ fun {Message Position Symbol Commitment State Opening} scheme adversary => do
               match x with
               | (position, symbol, opening) => scheme.verify commitment position symbol opening)
             openings
-      pure
-          (verdicts.all id,
-            List.map
-              (fun x =>
-                match x with
-                | (position, symbol, snd) => (position, symbol))
-              openings,
-            calls)
+      have symbols : List (Position × Symbol) :=
+        List.map
+          (fun x =>
+            match x with
+            | (position, symbol, snd) => (position, symbol))
+          openings
+      pure (verdicts.all id && decide ¬scheme.code.Consistent symbols, calls)
 -/
 #guard_msgs (whitespace := lax) in
 #print leanDA.Model.codeBindingGame
@@ -163,7 +162,7 @@ info: def leanDA.Model.codeBindingAdvantage : {Message Position Symbol Commitmen
     leanDA.Model.CodeBindingAdversary Position Symbol Commitment Opening → ℕ → ENNReal :=
 fun {Message Position Symbol Commitment State Opening} scheme adversary q =>
   Pr{let z ← leanDA.Model.runWithRandomPermutation (leanDA.Model.codeBindingGame scheme adversary)}[match z with
-    | (accepted, symbols, adversaryCalls) => accepted = true ∧ ¬scheme.code.Consistent symbols ∧ adversaryCalls ≤ q]
+    | (won, adversaryCalls) => won = true ∧ adversaryCalls ≤ q]
 -/
 #guard_msgs (whitespace := lax) in
 #print leanDA.Model.codeBindingAdvantage

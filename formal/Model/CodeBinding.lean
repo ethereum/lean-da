@@ -39,30 +39,32 @@ of positions, each with a symbol and an opening. -/
 abbrev CodeBindingAdversary (Position Symbol Commitment Opening : Type) :=
   OracleComp RandomPermutationOracles (Commitment × List (Position × Symbol × Opening))
 
+open Classical in
 /-- The code-binding game: it runs the adversary, and verifies each of its symbols at its position,
-with its opening, against its commitment. It returns whether the verifier accepts every symbol, the
-positions with their symbols, and the number of calls of `π` and `π⁻¹` made by the adversary. -/
+with its opening, against its commitment. It returns whether the adversary wins (the verifier
+accepts every symbol and the symbols are not consistent with the code) and the number of calls of
+`π` and `π⁻¹` made by the adversary. Consistency is decided classically: the game defines the event,
+and nothing runs it. -/
 noncomputable def codeBindingGame
     (scheme : ErasureCodeCommitment Message Position Symbol Commitment State Opening)
     (adversary : CodeBindingAdversary Position Symbol Commitment Opening) :
-    OracleComp RandomPermutationOracles (Bool × List (Position × Symbol) × ℕ) := do
+    OracleComp RandomPermutationOracles (Bool × ℕ) := do
   -- the adversary, its calls of `π` and `π⁻¹` counted (a coin costs nothing)
   let ((commitment, openings), calls) ← withQueryCost permutationCallCost adversary
   let verdicts ← openings.mapM fun (position, symbol, opening) ↦
     scheme.verify commitment position symbol opening
-  return (verdicts.all id, openings.map fun (position, symbol, _) ↦ (position, symbol), calls)
+  let symbols := openings.map fun (position, symbol, _) ↦ (position, symbol)
+  return (verdicts.all id && decide (¬ scheme.code.Consistent symbols), calls)
 
 /-- The code-binding advantage of an adversary with at most `q` calls of `π` and `π⁻¹`: the
-probability that, in the code-binding game run against the lazily sampled random permutation, the
-verifier accepts every symbol, the symbols are not consistent with the code, and the adversary makes
-at most `q` calls. The verifier's calls of `π` are not charged to `q`. The adversary may exceed `q`
-in some runs, but those runs are not part of the event. -/
+probability that it wins the code-binding game, run against the lazily sampled random permutation,
+with at most `q` calls. The verifier's calls of `π` are not charged to `q`. The adversary may exceed
+`q` in some runs, but those runs are not part of the event. -/
 noncomputable def codeBindingAdvantage
     (scheme : ErasureCodeCommitment Message Position Symbol Commitment State Opening)
     (adversary : CodeBindingAdversary Position Symbol Commitment Opening) (q : ℕ) : ℝ≥0∞ :=
-  Pr{let ⟨accepted, symbols, adversaryCalls⟩ ←
-      runWithRandomPermutation (codeBindingGame scheme adversary)}[
-    accepted = true ∧ ¬ scheme.code.Consistent symbols ∧ adversaryCalls ≤ q]
+  Pr{let ⟨won, adversaryCalls⟩ ← runWithRandomPermutation (codeBindingGame scheme adversary)}[
+    won = true ∧ adversaryCalls ≤ q]
 
 /-- Code-binding up to `bound`: for every adversary and every `q`, the code-binding advantage with
 at most `q` calls of `π` and `π⁻¹` is at most `bound q`. -/

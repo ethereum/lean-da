@@ -225,7 +225,9 @@ theorem codeBindingAdvantage_le_firstVerification (q : ℕ) :
     simp only [List.mapM_nil, support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff,
       exists_prop] at hy
     obtain ⟨vs, rfl, rfl⟩ := hy
-    exact fun hy' ↦ hy'.2.1 consistent_nil
+    intro hy'
+    simp only [List.all_nil, Bool.true_and, decide_eq_true_eq] at hy'
+    exact hy'.1 consistent_nil
   · obtain ⟨pos, cell, op⟩ := o
     dsimp only
     rw [List.mapM_cons, scheme_verify]
@@ -240,7 +242,9 @@ theorem codeBindingAdvantage_le_firstVerification (q : ℕ) :
       simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff,
         exists_prop] at hy
       obtain ⟨vs, hvs, rfl⟩ := hy
-      rintro ⟨hall, hcons, hcalls⟩
+      rintro ⟨hwon, hcalls⟩
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hwon
+      obtain ⟨hall, hcons⟩ := hwon
       simp only [List.all_cons, id_eq, Bool.and_eq_true] at hall
       refine hE ⟨hall.1.1, fun o' ho' ↦ ?_, hcons, hcalls⟩
       rcases List.mem_cons.mp ho' with rfl | ho'
