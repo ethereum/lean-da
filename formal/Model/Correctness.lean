@@ -31,13 +31,18 @@ namespace leanDA.Model
 
 variable {Message Position Symbol Commitment State Opening : Type}
 
+/-- A correctness adversary: it queries coins, `π` and `π⁻¹`, and returns a message and a
+position. -/
+abbrev CorrectnessAdversary (Message Position : Type) :=
+  OracleComp RandomPermutationOracles (Message × Position)
+
 /-- The correctness game: the adversary queries coins, `π` and `π⁻¹`, and then chooses a message
 and a position. The game commits to the message, opens the position, and verifies the codeword's
 symbol at that position with that opening against the commitment. It returns whether the verifier
 accepts and the number of calls of `π` and `π⁻¹` made by the adversary. -/
 noncomputable def correctnessGame
     (scheme : ErasureCodeCommitment Message Position Symbol Commitment State Opening)
-    (adversary : OracleComp RandomPermutationOracles (Message × Position)) :
+    (adversary : CorrectnessAdversary Message Position) :
     OracleComp RandomPermutationOracles (Bool × ℕ) := do
   -- the adversary, its calls of `π` and `π⁻¹` counted (a coin costs nothing)
   let ((message, position), calls) ← withQueryCost permutationCallCost adversary
@@ -53,7 +58,7 @@ opening and the verifier are not charged to `q`. The adversary may exceed `q` in
 those runs are not part of the event whose probability is bounded. -/
 def Correct (scheme : ErasureCodeCommitment Message Position Symbol Commitment State Opening)
     (failure : ℕ → ℝ≥0∞) : Prop :=
-  ∀ (q : ℕ) (adversary : OracleComp RandomPermutationOracles (Message × Position)),
+  ∀ (q : ℕ) (adversary : CorrectnessAdversary Message Position),
     Pr{let ⟨accepted, adversaryCalls⟩ ←
         runWithRandomPermutation (correctnessGame scheme adversary)}[
       accepted = false ∧ adversaryCalls ≤ q] ≤ failure q

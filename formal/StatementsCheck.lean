@@ -262,10 +262,16 @@ fun {Statement Witness Proof} argumentSystem relation failure =>
 #print leanDA.Model.ArgumentSystem.Complete
 
 /--
+info: @[reducible] def leanDA.Model.CorrectnessAdversary : Type → Type → Type :=
+fun Message Position => OracleComp leanDA.Model.RandomPermutationOracles (Message × Position)
+-/
+#guard_msgs (whitespace := lax) in
+#print leanDA.Model.CorrectnessAdversary
+
+/--
 info: def leanDA.Model.correctnessGame : {Message Position Symbol Commitment State Opening : Type} →
   leanDA.Model.ErasureCodeCommitment Message Position Symbol Commitment State Opening →
-    OracleComp leanDA.Model.RandomPermutationOracles (Message × Position) →
-      OracleComp leanDA.Model.RandomPermutationOracles (Bool × ℕ) :=
+    leanDA.Model.CorrectnessAdversary Message Position → OracleComp leanDA.Model.RandomPermutationOracles (Bool × ℕ) :=
 fun {Message Position Symbol Commitment State Opening} scheme adversary => do
   let __x ← leanDA.Model.withQueryCost leanDA.Model.permutationCallCost adversary
   match __x with
@@ -284,7 +290,7 @@ fun {Message Position Symbol Commitment State Opening} scheme adversary => do
 info: def leanDA.Model.Correct : {Message Position Symbol Commitment State Opening : Type} →
   leanDA.Model.ErasureCodeCommitment Message Position Symbol Commitment State Opening → (ℕ → ENNReal) → Prop :=
 fun {Message Position Symbol Commitment State Opening} scheme failure =>
-  ∀ (q : ℕ) (adversary : OracleComp leanDA.Model.RandomPermutationOracles (Message × Position)),
+  ∀ (q : ℕ) (adversary : leanDA.Model.CorrectnessAdversary Message Position),
     Pr{let z ← leanDA.Model.runWithRandomPermutation (leanDA.Model.correctnessGame scheme adversary)}[match z with
         | (accepted, adversaryCalls) => accepted = false ∧ adversaryCalls ≤ q] ≤
       failure q
