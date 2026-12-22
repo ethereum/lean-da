@@ -79,7 +79,19 @@ def padBlocks : ℕ → List UInt8 → List (Block d)
 def shakePad (data : List UInt8) : List (Block d) := padBlocks d (data.length / rate) data
 
 open Classical in
-/-- **SHAKE256's padding**, with the decoder that inverts it on its image. -/
+/-- **SHAKE256's padding**, with the decoder that inverts it on its image.
+
+The decoder is defined classically. The simulator calls it on the path of each fresh rooted node
+(`rootedAnswer`), so also on block lists that are not paddings. For `d ≤ 17`, it is computed as
+follows. Reject the empty list. Join the two parts of each block and write its `17` lanes as `136`
+little-endian bytes. The last block gives the tail of the message: if its last byte is `0x9f`, the
+tail is its other `135` bytes; if its last byte is `0x80` and the bytes before it are zeros back to a
+byte `0x1f`, the tail is the bytes before that `0x1f`; otherwise return `none`. The message is the
+bytes of the earlier blocks, all kept, followed by the tail.
+These are the two endings of `padBlock`: `0x9f` when `135` bytes remain, as the padding bytes `0x1f`
+and `0x80` then fall on the same byte, and `0x1f`, zeros and `0x80` otherwise. The padding is
+injective (`shakePad_injective` in `Proof/Sponge/Padding.lean`), so the message found is the one
+the definition chooses. Decoding takes time linear in the length of the list. -/
 noncomputable def shakePadding : Padding (List UInt8) (Block d) :=
   ⟨shakePad d, fun β ↦ if h : ∃ data, shakePad d data = β then some h.choose else none⟩
 

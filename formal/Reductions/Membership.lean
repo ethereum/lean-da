@@ -42,7 +42,15 @@ variable (r numChallenges : ℕ) {Proof : Type}
 /-- The code: blobs whose rows are all codewords. -/
 def codewords : Set (Fin r → Row) := {w | ∀ i, IsCodeword (w i)}
 
-/-- Membership in the code, decided classically. -/
+/-- Membership in the code, decided classically.
+
+The fork uses this decision in `winOn`: a run that does not win is not rewound. An implementation
+decides it without a search over payloads. For each row, re-encode its first `8192` symbols with
+`encodeRow` and compare the result with the whole row; the blobs are in the code exactly when every
+row matches. A match exhibits the payload that `IsCodeword` asks for. Conversely, a codeword is the
+encoding of its first `8192` symbols, because the encoding is systematic (`encodeRow_firstHalf` in
+`Proof/Algebra/ReedSolomon.lean`), so every codeword matches. This takes at most one Reed–Solomon
+encoding and one comparison per row. -/
 noncomputable instance : DecidablePred (· ∈ codewords r) := Classical.decPred _
 
 variable {r}

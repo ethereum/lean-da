@@ -51,7 +51,17 @@ def inverseLookup : PermutationEdges S → S → Option S
 variable [Fintype S] [SampleableType S]
 
 /-- A uniform draw from the points outside `excludedPoints` (from all of `S` if the list covers `S`,
-which the lazy permutation never needs). -/
+which the lazy permutation never needs).
+
+An implementation need not enumerate `S`. For the lazy permutation on Keccak states, keep the edges
+in a forward map and an inverse map. For a fresh `π x`, draw independent uniform 1600-bit states
+until one is outside the range of the edges; for a fresh `π⁻¹ y`, until one is outside their domain.
+Record the new edge in both maps. Every allowed point is equally likely to be the first accepted
+draw, so the result has exactly the distribution defined here. With `t` distinct excluded points,
+the expected number of draws is `1 / (1 - t / 2^1600)`, close to one for any feasible number of
+queries. A fresh query always leaves a point to draw: if `x` is fresh, the edges fix fewer than
+`2^1600` points of the domain, and they fix as many points of the range as of the domain. This is an
+informal argument about implementations: nothing here bounds a running time. -/
 noncomputable def uniformAvoiding (excludedPoints : List S) : ProbComp S :=
   if h : ∃ y : S, y ∉ excludedPoints then
     letI : Nonempty {y // y ∉ excludedPoints} := ⟨⟨h.choose, h.choose_spec⟩⟩
