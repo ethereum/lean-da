@@ -1,6 +1,6 @@
 module
 
-public import Model.Completeness
+public import Model.ArgumentSystem
 public import Model.Correctness
 public import Reductions.Correctness
 public import Proof.Membership.RealWorld

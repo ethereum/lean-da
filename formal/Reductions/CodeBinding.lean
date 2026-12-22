@@ -2,7 +2,7 @@ module
 
 public import Reductions.PositionBinding
 public import Model.CodeBinding
-public import Model.KnowledgeSoundness
+public import Model.ArgumentSystem
 
 @[expose] public section
 

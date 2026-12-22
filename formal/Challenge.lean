@@ -1,10 +1,9 @@
 module
 
 public import Model.Correctness
-public import Model.Completeness
+public import Model.ArgumentSystem
 public import Model.PositionBinding
 public import Model.CodeBinding
-public import Model.KnowledgeSoundness
 public import Model.CollisionResistance
 public import Model.RandomPermutationModel
 public import Scheme.Spec

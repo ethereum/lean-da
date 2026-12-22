@@ -1,7 +1,7 @@
 module
 
 public import Model.Correctness
-public import Model.Completeness
+public import Model.ArgumentSystem
 public import Reductions.CodeBinding
 import Proof.Correctness
 

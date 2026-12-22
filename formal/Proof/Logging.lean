@@ -1,6 +1,6 @@
 module
 
-public import Model.KnowledgeSoundness
+public import Model.ArgumentSystem
 public import Proof.Games
 public import Proof.Truncate
 

@@ -1,7 +1,7 @@
 module
 
 public import Model.CodeBinding
-public import Model.KnowledgeSoundness
+public import Model.ArgumentSystem
 public import Model.CollisionResistance
 public import Reductions.CodeBinding
 public import Reductions.Membership
