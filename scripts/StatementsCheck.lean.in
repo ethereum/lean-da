@@ -208,10 +208,17 @@ fun {α β} [DecidableEq α] [DecidableEq β] hash bound =>
 #print leanDA.Model.CollisionResistant
 
 /--
+info: @[reducible] def leanDA.Model.CompletenessAdversary : Type → Type → Type :=
+fun Statement Witness => OracleComp leanDA.Model.RandomPermutationOracles (Statement × Witness)
+-/
+#guard_msgs (whitespace := lax) in
+#print leanDA.Model.CompletenessAdversary
+
+/--
 info: def leanDA.Model.completenessGame : {Statement Witness Proof : Type} →
   leanDA.Model.ArgumentSystem Statement Witness Proof →
     (Statement → Witness → Bool) →
-      OracleComp leanDA.Model.RandomPermutationOracles (Statement × Witness) →
+      leanDA.Model.CompletenessAdversary Statement Witness →
         OracleComp leanDA.Model.RandomPermutationOracles (Bool × ℕ) :=
 fun {Statement Witness Proof} argumentSystem relation adversary => do
   let __x ← leanDA.Model.withQueryCost leanDA.Model.permutationCallCost adversary
@@ -230,7 +237,7 @@ fun {Statement Witness Proof} argumentSystem relation adversary => do
 info: def leanDA.Model.ArgumentSystem.Complete : {Statement Witness Proof : Type} →
   leanDA.Model.ArgumentSystem Statement Witness Proof → (Statement → Witness → Bool) → (ℕ → ENNReal) → Prop :=
 fun {Statement Witness Proof} argumentSystem relation failure =>
-  ∀ (q : ℕ) (adversary : OracleComp leanDA.Model.RandomPermutationOracles (Statement × Witness)),
+  ∀ (q : ℕ) (adversary : leanDA.Model.CompletenessAdversary Statement Witness),
     Pr{let z ←
             leanDA.Model.runWithRandomPermutation
                 (leanDA.Model.completenessGame argumentSystem relation adversary)}[match z with

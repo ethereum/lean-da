@@ -30,13 +30,18 @@ namespace leanDA.Model
 
 variable {Statement Witness Proof : Type}
 
+/-- A completeness adversary: it queries coins, `π` and `π⁻¹`, and returns a statement and a
+witness. -/
+abbrev CompletenessAdversary (Statement Witness : Type) :=
+  OracleComp RandomPermutationOracles (Statement × Witness)
+
 /-- The completeness game: the adversary queries coins, `π` and `π⁻¹`, and then chooses a statement
 and a witness. If they are in the relation, the game proves the statement with the witness and
 verifies the proof; it returns whether the verifier rejects, and the number of calls of `π` and
 `π⁻¹` made by the adversary. Outside the relation, the adversary does not win. -/
 noncomputable def completenessGame (argumentSystem : ArgumentSystem Statement Witness Proof)
     (relation : Statement → Witness → Bool)
-    (adversary : OracleComp RandomPermutationOracles (Statement × Witness)) :
+    (adversary : CompletenessAdversary Statement Witness) :
     OracleComp RandomPermutationOracles (Bool × ℕ) := do
   -- the adversary, its calls of `π` and `π⁻¹` counted (a coin costs nothing)
   let ((statement, witness), calls) ← withQueryCost permutationCallCost adversary
@@ -54,7 +59,7 @@ proof with at most `q` calls of `π` and `π⁻¹` by the adversary is at most `
 runs, but those runs are not part of the event whose probability is bounded. -/
 def ArgumentSystem.Complete (argumentSystem : ArgumentSystem Statement Witness Proof)
     (relation : Statement → Witness → Bool) (failure : ℕ → ℝ≥0∞) : Prop :=
-  ∀ (q : ℕ) (adversary : OracleComp RandomPermutationOracles (Statement × Witness)),
+  ∀ (q : ℕ) (adversary : CompletenessAdversary Statement Witness),
     Pr{let ⟨rejected, adversaryCalls⟩ ←
         runWithRandomPermutation (completenessGame argumentSystem relation adversary)}[
       rejected = true ∧ adversaryCalls ≤ q] ≤ failure q
