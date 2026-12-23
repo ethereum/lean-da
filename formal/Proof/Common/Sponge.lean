@@ -2,7 +2,7 @@ module
 
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
-public import Proof.Common.Defs
+public import Reductions.Sponge.Basic
 
 /-!
 # Sponge

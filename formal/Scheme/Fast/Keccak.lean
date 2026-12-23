@@ -1,7 +1,7 @@
 /-
   Scheme.Fast.Keccak
 
-  Keccak-f[1600] and Keccak-256 as the compiled code runs them: the rounds with their lanes
+  Keccak-f[1600] and the hash as the compiled code runs them: the rounds with their lanes
   written out as scalars, and a block's lanes read from an array, each proved equal to the
   definition it replaces and swapped in for compilation by `@[csimp]`.
 -/
@@ -20,10 +20,10 @@ out, the indices and rotations computed once (`round_eq_roundLanes`, lane by lan
 `KeccakHash.littleEndianLane` reads a block's bytes by indexing a list, a walk from its head per
 byte; `leLaneArray` reads them from an array (`leLane_eq_leLaneArray`).
 
-A `@[csimp]` lemma acts where code is compiled, and `keccakF1600` and `keccak256` compile via the
+A `@[csimp]` lemma acts where code is compiled, and `keccakF1600` and `hashKeccak` compile via the
 definitions above: `keccakF1600` compiles as `keccakFScalar` (`keccakF_eq_keccakFScalar`),
-`keccak256` compiles as `keccak256Blocks` (`keccak256_eq_keccak256Blocks`), and `keccak256With`
-compiles as `keccak256WithArray` (`keccak256With_eq_keccak256WithArray`).
+`hashKeccak` compiles as `hashBlocks` (`hashKeccak_eq_hashBlocks`), and `hashWith` compiles as
+`hashWithArray` (`hashWith_eq_hashWithArray`).
 -/
 
 namespace LeanVM.Fast.Keccak
@@ -309,10 +309,11 @@ def absorbBlocks : (blocks : Nat) → KeccakState → List UInt8 → KeccakState
   | blocks + 1, state, data =>
     absorbBlocks blocks (absorbBlockArray state (data.take rate)) (data.drop rate)
 
-/-- `keccak256`, without the monad. -/
-def keccak256Blocks (data : List UInt8) : Digest256 :=
+/-- `hashKeccak`, without the monad. -/
+def hashBlocks (data : List UInt8) : Digest :=
   let state := absorbBlocks (data.length / rate) (Vector.replicate 25 0) data
-  #v[Keccak.lane state 0, Keccak.lane state 1, Keccak.lane state 2, Keccak.lane state 3]
+  #v[Keccak.lane state 0, Keccak.lane state 1, Keccak.lane state 2, Keccak.lane state 3,
+    Keccak.lane state 4]
 
 /-- `absorbWith` over Keccak-f[1600] in `Id` is `absorbBlocks`. -/
 theorem absorbWith_eq_absorbBlocks : ∀ (blocks : Nat) (state : KeccakState) (data : List UInt8),
@@ -327,22 +328,23 @@ theorem absorbWith_eq_absorbBlocks : ∀ (blocks : Nat) (state : KeccakState) (d
     simp only [absorbBlockWith, absorbBlockArray, leLane_eq_leLaneArray]
     rfl
 
-/-- Keccak-256 over a function in `Id`. -/
-theorem keccak256With_id (f : KeccakState → KeccakState) (data : List UInt8) :
-    keccak256With (m := Id) (fun s ↦ pure (f s)) data =
+/-- The hash over a function in `Id`. -/
+theorem hashWith_id (f : KeccakState → KeccakState) (data : List UInt8) :
+    hashWith (m := Id) (fun s ↦ pure (f s)) data =
       pure ((fun state : KeccakState ↦
-        #v[Keccak.lane state 0, Keccak.lane state 1, Keccak.lane state 2, Keccak.lane state 3])
+        #v[Keccak.lane state 0, Keccak.lane state 1, Keccak.lane state 2, Keccak.lane state 3,
+          Keccak.lane state 4])
         (absorbWith (m := Id) (fun s ↦ pure (f s)) (data.length / rate) (Vector.replicate 25 0)
           data)) :=
   rfl
 
-/-- `keccak256` compiles as `keccak256Blocks`. -/
-@[csimp] theorem keccak256_eq_keccak256Blocks : @keccak256 = @keccak256Blocks := by
+/-- `hashKeccak` compiles as `hashBlocks`. -/
+@[csimp] theorem hashKeccak_eq_hashBlocks : @hashKeccak = @hashBlocks := by
   funext data
-  rw [keccak256, keccak256With_id, absorbWith_eq_absorbBlocks]
+  rw [hashKeccak, hashWith_id, absorbWith_eq_absorbBlocks]
   rfl
 
-/-! ## Keccak-256 over any permutation -/
+/-! ## The hash over any permutation -/
 
 section With
 
@@ -361,10 +363,11 @@ def absorbWithArray : (blocks : Nat) → KeccakState → List UInt8 → m Keccak
     let state ← absorbBlockWithArray π state (data.take rate)
     absorbWithArray blocks state (data.drop rate)
 
-/-- `keccak256With`, with `absorbWithArray`. -/
-def keccak256WithArray (data : List UInt8) : m Digest256 := do
+/-- `hashWith`, with `absorbWithArray`. -/
+def hashWithArray (data : List UInt8) : m Digest := do
   let state ← absorbWithArray π (data.length / rate) (Vector.replicate 25 0) data
-  pure #v[Keccak.lane state 0, Keccak.lane state 1, Keccak.lane state 2, Keccak.lane state 3]
+  pure #v[Keccak.lane state 0, Keccak.lane state 1, Keccak.lane state 2, Keccak.lane state 3,
+    Keccak.lane state 4]
 
 /-- `absorbWith` is `absorbWithArray`. -/
 theorem absorbWith_eq_absorbWithArray : ∀ (blocks : Nat) (state : KeccakState) (data : List UInt8),
@@ -378,11 +381,11 @@ theorem absorbWith_eq_absorbWithArray : ∀ (blocks : Nat) (state : KeccakState)
 
 end With
 
-/-- `keccak256With` compiles as `keccak256WithArray`, over every permutation in every monad. -/
-@[csimp] theorem keccak256With_eq_keccak256WithArray :
-    @keccak256With = @keccak256WithArray := by
+/-- `hashWith` compiles as `hashWithArray`, over every permutation in every monad. -/
+@[csimp] theorem hashWith_eq_hashWithArray :
+    @hashWith = @hashWithArray := by
   funext m _ π data
-  simp only [keccak256With, keccak256WithArray, absorbWith_eq_absorbWithArray]
+  simp only [hashWith, hashWithArray, absorbWith_eq_absorbWithArray]
 
 
 end

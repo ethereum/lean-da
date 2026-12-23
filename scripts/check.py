@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Checks that the repository is consistent. Exits 1 and lists what differs.
 
-    python3 scripts/check.py            (needs pycryptodome)
+    python3 scripts/check.py
     python3 scripts/check.py --write    writes generated files instead of comparing them
 
 Checks:
 - formal/Scheme/Spec.lean parameters and domain separation tags match scripts/scheme.py;
 - formal/StatementsCheck.lean matches scripts/StatementsCheck.lean.in + scripts/scheme.py;
 - formal/comparator.json matches the headline theorems in formal/AxiomsCheck.lean and formal/Challenge.lean;
-- every library module under formal/{Scheme,Model,Statements,Proof} is imported in formal/leanDA.lean's closure;
+- every library module under formal/{Scheme,Model,Reductions,Statements,Proof} is imported in formal/leanDA.lean's closure;
 - formal/lakefile.toml and formal/**/*.lean do not enable debug.skipKernelTC;
 - README.md parameter and cost rows match scripts/scheme.py;
-- scripts/leanda.py self-tests pass and match formal/Tests/Vectors.lean and formal/Tests/Keccak.lean.
+- scripts/leanda.py self-tests pass and match formal/Tests/Vectors.lean, and Python's SHAKE256
+  matches formal/Tests/Keccak.lean.
 """
 
 import json
@@ -61,18 +62,12 @@ def fmt_byte_list(bs):
 
 
 figures = {
-    "POSITION_BINDING_EXP": S.POSITION_BINDING_EXP,
-    "POSITION_BINDING_OVERHEAD": S.POSITION_BINDING_OVERHEAD,
-    "MEMBERSHIP_LINEAR_EXP": S.MEMBERSHIP_LINEAR_EXP,
-    "MEMBERSHIP_QUAD_EXP": S.MEMBERSHIP_QUAD_EXP,
-    "VERIFY_CELL_PERMS": S.VERIFY_CELL_PERMS,
-    "BLOB_ROOT_PERMS": S.BLOB_ROOT_PERMS,
     "PARAMETERS": (
         "".join(f"example : LeanDa.{k} = {v} := rfl\n" for k, v in parameters.items())
         + f"example : LeanDa.pqVersion = 0x{S.PQ_VERSION:02x} := rfl\n"
         + "".join(f"example : LeanDa.{k} = {fmt_byte_list(v)} := rfl\n" for k, v in domains.items())
         + f"example : LeanVM.Protocol.KeccakHash.rate = {S.RATE_BYTES} := rfl\n"
-        + "example : LeanVM.Protocol.KeccakHash.padFirst = 0x01 := rfl\n"
+        + f"example : LeanVM.Protocol.KeccakHash.padFirst = 0x{S.PAD_FIRST:02x} := rfl\n"
         + "example : LeanVM.Protocol.KeccakHash.padLast = 0x80 := rfl\n"
     ),
 }
@@ -101,7 +96,7 @@ def render_readme():
         return f"| {prop:<16} | {val:<74} |"
 
     repls = [
-        ("| Blob payload     | ", row("Blob payload", f"{S.BLOB_BYTES // 1024} KiB (`2^{S.LOG_K}` symbols, 16 B per `GF(2^128)` symbol)")),
+        ("| Blob payload     | ", row("Blob payload", f"{S.BLOB_BYTES // 1024} KiB (`2^{S.LOG_K}` symbols, {S.SYMBOL_BYTES} B per `GF(2^192)` symbol)")),
         ("| Extended blob    | ", row("Extended blob", f"{S.CODEWORD_BYTES // 1024} KiB (`2^{S.LOG_M}` symbols, rate 1/2 systematic)")),
         ("| Sampling cell    | ", row("Sampling cell", f"{S.CELL_BYTES // 1024} KiB (`{S.CELL_SYMBOLS}` symbols); `{S.CELLS_PER_ROW}` cells/blob (any `64` recover the payload)")),
         ("| Cell opening     | ", row("Cell opening", f"{S.MERKLE_DEPTH} Merkle siblings (`{S.MERKLE_DEPTH * S.DIGEST_BYTES}` B; depth-{S.MERKLE_DEPTH} domain-separated tree per blob)")),
@@ -177,11 +172,11 @@ for thm in comp_theorems:
         f"formal/Challenge.lean is missing `theorem {short}` from formal/comparator.json",
     )
 
-# Check that every library module under formal/{Scheme,Model,Statements,Proof} is reachable
+# Check that every library module under formal/{Scheme,Model,Reductions,Statements,Proof} is reachable
 # from formal/leanDA.lean so no module built by `lake build` can escape AxiomsCheck.
 def _check_library_import_closure():
     formal_dir = os.path.join(ROOT, "formal")
-    lib_roots = ("Scheme", "Model", "Statements", "Proof")
+    lib_roots = ("Scheme", "Model", "Reductions", "Statements", "Proof")
     all_mods = set()
     for root_name in lib_roots:
         for dirpath, _, filenames in os.walk(os.path.join(formal_dir, root_name)):
@@ -238,11 +233,11 @@ def _check_lean_vectors(leanda_mod):
     keccak_tests = read("formal", "Tests", "Keccak.lean")
 
     def fmt_lanes(digest):
-        lanes = struct.unpack("<4Q", digest)
+        lanes = struct.unpack("<5Q", digest)
         return "#v[" + ", ".join(f"0x{w:016x}" for w in lanes) + "]"
 
     def fmt_sym(sym):
-        return f"F.ofLimbs ⟨0x{sym[0]:016x}⟩ ⟨0x{sym[1]:016x}⟩"
+        return f"E.ofLimbs ⟨0x{sym[0]:016x}⟩ ⟨0x{sym[1]:016x}⟩ ⟨0x{sym[2]:016x}⟩"
 
     # 1. Digests
     expected = {
@@ -253,12 +248,12 @@ def _check_lean_vectors(leanda_mod):
         "katPublicInputHash": fmt_lanes(leanda_mod.KAT_PUBLIC_INPUT_HASH),
     }
     for name, val in expected.items():
-        m = re.search(rf"private def {name} : Digest256 :=\s*\n\s*(#v\[[^\]]+\])", vectors)
+        m = re.search(rf"private def {name} : Digest :=\s*\n\s*(#v\[[^\]]+\])", vectors)
         check(m is not None and m.group(1) == val, f"formal/Tests/Vectors.lean:{name} does not match scripts/leanda.py")
 
     # 2. Challenges and versioned hash
     for name, sym in (("katChallenge0", leanda_mod.KAT_CHALLENGE0), ("katChallenge1", leanda_mod.KAT_CHALLENGE1)):
-        m = re.search(rf"private def {name} : F :=\s*\n\s*(F\.ofLimbs[^\n]+)", vectors)
+        m = re.search(rf"private def {name} : E :=\s*\n\s*(E\.ofLimbs[^\n]+)", vectors)
         check(m is not None and m.group(1).strip() == fmt_sym(sym), f"formal/Tests/Vectors.lean:{name} does not match scripts/leanda.py")
 
     expected_vh0 = "[" + ", ".join(f"0x{b:02x}" for b in leanda_mod.KAT_VERSIONED_HASH0) + "]"
@@ -266,8 +261,7 @@ def _check_lean_vectors(leanda_mod):
     check(m_vh is not None and m_vh.group(1) == expected_vh0, "formal/Tests/Vectors.lean:katVersionedHash0 does not match scripts/leanda.py")
 
     # 3. Full cell (128 symbols at col=77) and 7-sibling Merkle opening
-    blob0 = [((i + 1) & leanda_mod.MASK64, ((i * 7 + 3) ^ 0xA5A5) & leanda_mod.MASK64) for i in range(S.BLOB_SYMBOLS)]
-    cw0 = leanda_mod.encode_row(blob0)
+    cw0 = leanda_mod.encode_row(leanda_mod.kat_blob0())
     cells0 = leanda_mod.row_cells(cw0)
     cell77_syms = cw0[77 * S.CELL_SYMBOLS : 78 * S.CELL_SYMBOLS]
     path77 = leanda_mod.compute_cell_path(cells0, 77)
@@ -290,7 +284,8 @@ def _check_lean_vectors(leanda_mod):
     required_guards = [
         r"^#guard batchCommitmentKeccak \[katRoot0, katRoot1\] == katBatchCommitment\s*$",
         r"^#guard Id\.run \(challengeSeedWith \(fun x ↦ pure \(LeanVM\.Semantics\.keccakF1600 x\)\) \[katRoot0, katRoot1\]\) == katChallengeSeed\s*$",
-        r"^#guard challengesKeccak \[katRoot0, katRoot1\] == \(katChallenge0, katChallenge1\)\s*$",
+        r"^#guard challengesKeccak 2 \[katRoot0, katRoot1\] 0 == katChallenge0\s*$",
+        r"^#guard challengesKeccak 2 \[katRoot0, katRoot1\] 1 == katChallenge1\s*$",
         r"^#guard publicInputHashKeccak \[katRoot0, katRoot1\] == katPublicInputHash\s*$",
         r"^#guard blobCommitmentToVersionedHash katRoot0 == katVersionedHash0\s*$",
         r"^#guard verifyCellKeccak katRoot0 ⟨77, by decide⟩ katCell katOpening == true\s*$",
@@ -303,11 +298,11 @@ def _check_lean_vectors(leanda_mod):
         pat = rf"^#guard dualCodewordAt katChallenge0 ⟨{idx}, by decide⟩ == {re.escape(fmt_sym(sym))}\s*$"
         check(re.search(pat, vectors, re.M) is not None, f"formal/Tests/Vectors.lean missing dualCodewordAt sample {idx}")
 
-    # 6. Keccak-256 rate-boundary KATs (135 B and 136 B)
+    # 6. SHAKE256 (the hash) rate-boundary KATs (135 B and 136 B)
     for n in (135, 136):
-        want = fmt_lanes(leanda_mod.keccak256(bytes(range(n))))
-        pat = rf"^#guard keccak256 \(\(List\.range {n}\)\.map UInt8\.ofNat\) ==\s*\n\s*{re.escape(want)}\s*$"
-        check(re.search(pat, keccak_tests, re.M) is not None, f"formal/Tests/Keccak.lean missing/mismatched {n}-byte Keccak-256 KAT")
+        want = fmt_lanes(leanda_mod.hash_bytes(bytes(range(n))))
+        pat = rf"^#guard hashKeccak \(\(List\.range {n}\)\.map UInt8\.ofNat\) ==\s*\n\s*{re.escape(want)}\s*$"
+        check(re.search(pat, keccak_tests, re.M) is not None, f"formal/Tests/Keccak.lean missing/mismatched {n}-byte hash KAT")
 
 
 fast = "--fast" in sys.argv

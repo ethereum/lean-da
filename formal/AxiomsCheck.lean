@@ -2,14 +2,14 @@ import leanDA
 
 /-!
 A check: this file adds no axiom. It fails to build if a headline theorem, or any declaration of any
-module of the library (`Model.…`, `Scheme.…`, `Statements.…`, `Proof.…` and `leanDA`), depends on
-an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance the `sorryAx` of
-`sorry` or the `Lean.ofReduceBool` of `native_decide`.
+module of the library (`Model.…`, `Scheme.…`, `Reductions.…`, `Statements.…`, `Proof.…` and
+`leanDA`), depends on an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for
+instance the `sorryAx` of `sorry` or the `Lean.ofReduceBool` of `native_decide`.
 -/
 
-/-- info: 'leanDA.completeness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanDA.correctness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanDA.completeness
+#print axioms leanDA.correctness
 
 /-- info: 'leanDA.erasureCode' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
@@ -19,21 +19,13 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 #guard_msgs (whitespace := lax) in
 #print axioms leanDA.positionBinding
 
-/-- info: 'leanDA.membershipSoundness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanDA.codeBinding' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanDA.membershipSoundness
+#print axioms leanDA.codeBinding
 
-/-- info: 'leanDA.qrpmPositionBinding' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'leanDA.collisionResistance' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms leanDA.qrpmPositionBinding
-
-/-- info: 'leanDA.qrpmMembershipSoundness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms leanDA.qrpmMembershipSoundness
-
-/-- info: 'leanDA.fixedCosts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms leanDA.fixedCosts
+#print axioms leanDA.collisionResistance
 
 /-- info: 'leanDA.randomPermutationModelEquiv' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
@@ -89,9 +81,9 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 #guard_msgs (whitespace := lax) in
 #print axioms LeanDa.relationWith
 
-/-- info: 'LeanVM.Protocol.KeccakHash.keccak256' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'LeanVM.Protocol.KeccakHash.hashKeccak' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
-#print axioms LeanVM.Protocol.KeccakHash.keccak256
+#print axioms LeanVM.Protocol.KeccakHash.hashKeccak
 
 open Lean in
 run_cmd do
@@ -100,7 +92,7 @@ run_cmd do
   let mut bad : Array (Name × Name) := #[]
   for h : i in [0:env.header.moduleNames.size] do
     let m := env.header.moduleNames[i]
-    unless m == `leanDA || [`Model, `Scheme, `Statements, `Proof].contains m.getRoot do continue
+    unless m == `leanDA || [`Model, `Scheme, `Statements, `Proof, `Reductions].contains m.getRoot do continue
     for name in env.header.moduleData[i]!.constNames do
       for axiomName in ← collectAxioms name do
         unless allowed.contains axiomName do bad := bad.push (name, axiomName)

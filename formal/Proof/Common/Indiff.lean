@@ -1,5 +1,6 @@
 module
 
+public import Reductions.Sponge.Simulator
 public import Proof.Common.TwoHash.Indiff.Main
 
 @[expose] public section
@@ -12,7 +13,8 @@ digest part of the state after the last block (`spongeWith`): a distinguisher `D
 hash `H m` and the permutation `π x`, `π⁻¹ y` (`dSpec`). In the real world (`realGame`) `π` is the
 lazily sampled random permutation and `H` the sponge over it; in the ideal world (`idealGame`) `H`
 is a lazily sampled random oracle and `π`, `π⁻¹` are answered by the simulator of Bertoni,
-Daemen, Peeters and Van Assche (`simulator`, EUROCRYPT 2008, Section 4), which queries it.
+Daemen, Peeters and Van Assche (`simulator`, EUROCRYPT 2008, Section 4, defined in
+`Reductions/Sponge/Simulator.lean`), which queries it.
 
 The bound (`indifferentiability`) is the case of `Common.TwoHash.indifferentiability` where a
 hash query outputs the digest of its own message only (`Padding.single`): `D` is a distinguisher
@@ -44,50 +46,7 @@ variable {Dg E C Msg : Type}
   [Fintype Dg] [Fintype E] [Fintype C]
   [SampleableType Dg] [SampleableType E] [SampleableType C]
 
-/-! ## The simulator and the ideal world -/
-
-/-- The answer of the simulator at a fresh rooted node with path `β`: when `β` pads a message `m`,
-the random oracle's digest `H m` completed by uniform bits; otherwise a uniform state. -/
-noncomputable def rootedAnswer (P : Padding Msg (Dg × E)) [P.Lawful] (β : List (Dg × E)) :
-    OracleComp (unifSpec + roSpec Msg Dg) (SpState Dg E C) :=
-  match P.unpad β with
-  | some m => do
-    let d ← ((roSpec Msg Dg).query m : OracleComp (unifSpec + roSpec Msg Dg) Dg)
-    let ec ← (liftM ($ᵗ (E × C)) : OracleComp (unifSpec + roSpec Msg Dg) (E × C))
-    pure ((d, ec.1), ec.2)
-  | none => liftM ($ᵗ (SpState Dg E C))
-
-/-- **The simulator** (Bertoni et al., EUROCRYPT 2008): answers `π` and `π⁻¹` with oracle access
-to the random oracle `H`. -/
-noncomputable def simulator (P : Padding Msg (Dg × E)) [P.Lawful] :
-    QueryImpl (permutationOracleSpec (SpState Dg E C))
-      (StateT (SimState Dg E C) (OracleComp (unifSpec + roSpec Msg Dg)))
-  | .forward x => StateT.mk fun σ ↦
-      match forwardLookup σ.edges x with
-      | some y => pure (y, σ)
-      | none =>
-        match chainOf σ.chains x with
-        | some (s, β) => do
-          let y ← rootedAnswer P (β ++ [blockTo s x])
-          pure (y, ⟨(x, y) :: σ.edges, (y, β ++ [blockTo s x]) :: σ.chains⟩)
-        | none => do
-          let y ← (liftM ($ᵗ (SpState Dg E C)) : OracleComp (unifSpec + roSpec Msg Dg) _)
-          pure (y, ⟨(x, y) :: σ.edges, σ.chains⟩)
-  | .inverse y => StateT.mk fun σ ↦
-      match inverseLookup σ.edges y with
-      | some x => pure (x, σ)
-      | none => do
-        let x ← (liftM ($ᵗ (SpState Dg E C)) : OracleComp (unifSpec + roSpec Msg Dg) _)
-        pure (x, ⟨(x, y) :: σ.edges, σ.chains⟩)
-
-/-- The ideal world: coins forwarded, `H` the random oracle, `π` and `π⁻¹` the simulator. -/
-noncomputable def idealImpl (P : Padding Msg (Dg × E)) [P.Lawful] :
-    QueryImpl (dSpec Msg Dg (SpState Dg E C))
-      (StateT (SimState Dg E C) (OracleComp (unifSpec + roSpec Msg Dg)))
-  | .inl n => liftM (liftM (unifSpec.query n : ProbComp (Fin (n + 1))) :
-      OracleComp (unifSpec + roSpec Msg Dg) _)
-  | .inr (.inl m) => liftM ((roSpec Msg Dg).query m : OracleComp (unifSpec + roSpec Msg Dg) Dg)
-  | .inr (.inr q) => simulator P q
+/-! ## The ideal world -/
 
 /-- **The ideal world** run of a distinguisher: the simulator from its initial state, the random
 oracle from the empty cache. -/

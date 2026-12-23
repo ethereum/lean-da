@@ -6,7 +6,7 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 public import VCVio.EvalDist.ProbabilityBounds
 public import VCVio.ProgramLogic.Relational.SimulateQ.UntilBad
-public import Proof.Common.Defs
+public import Reductions.Sponge.Basic
 public import Proof.Common.QueryCost
 
 @[expose] public section
